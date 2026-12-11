@@ -32,6 +32,9 @@ WEBOS_DISTRO_FEATURES_LD = ""
 
 WEBOS_DISTRO_FEATURES_TEST = "ptest"
 
+# opencl-icd-loader requires the opencl distro feature since wrynose
+WEBOS_DISTRO_FEATURES_OPENCL = "opencl"
+
 DISTRO_FEATURES = " \
   ${WEBOS_DISTRO_FEATURES_DEFAULT} \
   ${WEBOS_DISTRO_FEATURES_OPENGL} \
@@ -44,6 +47,7 @@ DISTRO_FEATURES = " \
   ${WEBOS_DISTRO_FEATURES_LD} \
   ${WEBOS_DISTRO_FEATURES_INIT} \
   ${WEBOS_DISTRO_FEATURES_TEST} \
+  ${WEBOS_DISTRO_FEATURES_OPENCL} \
 "
 
 # We won't use webos's initscripts for core-boot profile
