@@ -9,15 +9,17 @@ Upstream-Status: Pending
  1 file changed, 2 insertions(+)
 
 diff --git a/units/systemd-oomd.service.in b/units/systemd-oomd.service.in
-index 82bd6245f8..94b1b0c786 100644
+index 0bc2c3c..37e4398 100644
 --- a/units/systemd-oomd.service.in
 +++ b/units/systemd-oomd.service.in
-@@ -13,6 +13,8 @@ Documentation=man:systemd-oomd.service(8)
- Documentation=man:org.freedesktop.oom1(5)
+@@ -14,6 +14,8 @@ Documentation=man:org.freedesktop.oom1(5)
  DefaultDependencies=no
+ After=swap.target
  Before=multi-user.target shutdown.target
 +Wants=swap-on.service
 +After=swap-on.service
  Conflicts=shutdown.target
- ConditionControlGroupController=v2
  ConditionControlGroupController=memory
+ ConditionPathExists=/proc/pressure/cpu
+-- 
+2.43.0
