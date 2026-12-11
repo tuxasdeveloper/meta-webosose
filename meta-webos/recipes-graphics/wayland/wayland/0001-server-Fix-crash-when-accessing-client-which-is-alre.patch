@@ -21,16 +21,15 @@ Upstream-Status: Submitted
  1 file changed, 7 insertions(+), 1 deletion(-)
 
 diff --git a/src/wayland-server.c b/src/wayland-server.c
-index 8e24b41..12837b4 100644
 --- a/src/wayland-server.c
 +++ b/src/wayland-server.c
-@@ -1424,10 +1424,16 @@ wl_display_terminate(struct wl_display *display)
+@@ -1577,10 +1577,16 @@
  WL_EXPORT void
  wl_display_run(struct wl_display *display)
  {
 +	struct wl_client *client, *next;
 +
- 	display->run = 1;
+ 	display->run = true;
  
  	while (display->run) {
  		wl_display_flush_clients(display);
@@ -38,15 +37,15 @@ index 8e24b41..12837b4 100644
 +			if (client->error)
 +				wl_client_destroy(client);
 +		}
- 		wl_event_loop_dispatch(display->loop, -1);
- 	}
- }
-@@ -1445,7 +1451,7 @@ wl_display_flush_clients(struct wl_display *display)
+ 		if (wl_event_loop_dispatch(display->loop, -1) < 0) {
+ 			break;
+ 		}
+@@ -1600,7 +1606,7 @@
  						  WL_EVENT_WRITABLE |
  						  WL_EVENT_READABLE);
  		} else if (ret < 0) {
 -			wl_client_destroy(client);
-+			client->error = 1;
++			client->error = true;
  		}
  	}
  }

@@ -245,7 +245,7 @@ python submission_sanity_check() {
         return
 
     found_first = False
-    workdir = d.getVar('WORKDIR')
+    workdir = d.getVar('UNPACKDIR') or d.getVar('WORKDIR')
     pn = d.getVar('PN')
     file = d.getVar('FILE')
     fetcher = bb.fetch.Fetch(src_uri, d)
@@ -260,7 +260,7 @@ python submission_sanity_check() {
                 oe.qa.handle_error("webos-enh-sub-warning", msg, d)
                 break
             found_first = True
-            destsuffix_param = urldata[u].parm['destsuffix'] if 'destsuffix' in urldata[u].parm else 'git'
+            destsuffix_param = urldata[u].parm['destsuffix'] if 'destsuffix' in urldata[u].parm else (d.getVar('BB_GIT_DEFAULT_DESTSUFFIX') or 'git')
             webos_version = d.getVar('WEBOS_VERSION')
             srcrev = d.getVar('SRCREV')
             name = urldata[u].parm['name'] if 'name' in urldata[u].parm else 'default'
