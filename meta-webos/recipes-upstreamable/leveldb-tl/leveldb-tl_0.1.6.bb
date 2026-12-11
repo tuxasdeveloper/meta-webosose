@@ -22,7 +22,6 @@ SRC_URI = "git://github.com/ony/${BPN};branch=gcc-4.7;protocol=https \
 # so it would work fine with both compiler versions
 SRCREV = "b4f56ad18162c2e2f9acef93f0f42eac0f9f3163"
 
-S = "${WORKDIR}/git"
 
 inherit cmake
 

@@ -20,7 +20,6 @@ SRCREV = "0ba0b2bf80f1d7aff1eff8de2b67eb04081b2af0"
 
 PR = "r3"
 
-S = "${WORKDIR}/git"
 
 inherit cmake
 inherit pkgconfig

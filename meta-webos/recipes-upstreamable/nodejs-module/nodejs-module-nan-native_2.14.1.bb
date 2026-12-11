@@ -15,7 +15,7 @@ SRC_URI = "https://registry.npmjs.org/nan/-/nan-${PV}.tgz"
 
 SRC_URI[sha256sum] = "5f06c3b322447cf3f1c9d55897cee1c8f1fecb3d42ee04c1fd8490a6d6bcbdc3"
 
-S = "${WORKDIR}/package"
+S = "${UNPACKDIR}/package"
 
 do_install() {
     install -d ${D}${libdir}/node_modules

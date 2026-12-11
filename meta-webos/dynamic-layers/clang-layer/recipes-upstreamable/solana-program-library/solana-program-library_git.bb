@@ -15,7 +15,6 @@ SRCREV = "8177a4d9e29c8df408ac9499edea5290bddf2311"
 PV = "2.1.1"
 require ${BPN}-crates.inc
 
-S = "${WORKDIR}/git"
 CARGO_SRC_DIR = "token/cli"
 DEPENDS += "udev openssl clang-native"
 

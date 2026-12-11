@@ -78,7 +78,6 @@ SRC_URI += " \
 inherit cmake
 
 PR = "r11"
-S = "${WORKDIR}/git"
 
 DEPENDS += " \
     unzip-native \

@@ -15,7 +15,6 @@ WEBOS_REPO_NAME = "edge-ai-computer-vision"
 SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
 
 PR = "r9"
-S = "${WORKDIR}/git"
 
 inherit cmake
 inherit pkgconfig

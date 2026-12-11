@@ -13,7 +13,6 @@ SRC_URI = "git://github.com/metaplex-foundation/sugar.git;protocol=https;branch=
 SRCREV = "a76d8e90225ed6bc05725667021203dd93e1a777"
 require ${BPN}-crates.inc
 
-S = "${WORKDIR}/git"
 DEPENDS += "udev clang-native openssl"
 
 inherit cargo-update-recipe-crates
