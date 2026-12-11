@@ -143,4 +143,4 @@ RDEPENDS:${PN} += "${VIRTUAL-RUNTIME_gpu-libs}"
 # /usr/include/QtGui/qtgui-config.h will either use gl3.h or gl2.h based
 # on QT_FEATURE_opengles3.
 # https://bugreports.qt.io/browse/WEBOSCI-82
-RRECOMMENDS:${PN}-dev += "${@bb.utils.contains_any('DISTRO_FEATURES', 'vulkan opengl', 'libgles3-mesa-dev', '', d)}"
+RRECOMMENDS:${PN}-dev:append:class-target = " ${@bb.utils.contains_any('DISTRO_FEATURES', 'vulkan opengl', 'libgles3-mesa-dev', '', d)}"
