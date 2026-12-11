@@ -6,7 +6,7 @@ LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://src/import/LICENSE;md5=c5d3aeddd4f7a4c4993bbdc4a41aec44"
 
 SRCREV = "583ee20a093acaa0781508b7840deb97a0fda622"
-SRC_URI = "git://github.com/influxdata/telegraf.git;protocol=https;branch=release-1.21 \
+SRC_URI = "git://github.com/influxdata/telegraf.git;protocol=https;branch=release-1.21;destsuffix=${GO_SRCURI_DESTSUFFIX} \
     file://0001-Modify-the-Makefile-for-v1.21.4.patch;patchdir=src/${GO_IMPORT} \
     file://0002-Remove-unused-plugins-for-v1.21.4.patch;patchdir=src/${GO_IMPORT} \
     file://0003-Apply-inputs.socket_listener-plugin-for-sdkagent.patch;patchdir=src/${GO_IMPORT} \

@@ -30,14 +30,14 @@ diff --git a/debian/pi-bluetooth.hciuart.service b/debian/pi-bluetooth.hciuart.s
 index daada84..0b37d58 100644
 --- a/debian/pi-bluetooth.hciuart.service
 +++ b/debian/pi-bluetooth.hciuart.service
-@@ -7,6 +7,7 @@ After=dev-serial1.device
+@@ -6,6 +6,7 @@ After=dev-serial1.device
  [Service]
  Type=forking
  ExecStart=/usr/bin/btuart
 +Restart=on-failure
  
  [Install]
- WantedBy=multi-user.target
+ WantedBy=dev-serial1.device
 diff --git a/usr/bin/btuart b/usr/bin/btuart
 index eb8cf37..3b4c682 100755
 --- a/usr/bin/btuart

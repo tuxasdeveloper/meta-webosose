@@ -13,7 +13,7 @@ Upstream-Status: Inappropriate [webOS specific]
  3 files changed, 109 insertions(+), 4 deletions(-)
 
 diff --git a/configure.cmake b/configure.cmake
-index e61a49ac82..495c925f43 100644
+index f2452d55..e17181d6 100644
 --- a/configure.cmake
 +++ b/configure.cmake
 @@ -249,6 +249,51 @@ qt_config_compile_test(glibc_234
@@ -68,7 +68,7 @@ index e61a49ac82..495c925f43 100644
  # cxx20
  qt_config_compile_test(cxx20
      LABEL "C++20 support"
-@@ -733,10 +778,29 @@ qt_feature_config("plugin-manifests" QMAKE_PUBLIC_CONFIG
+@@ -756,10 +801,29 @@ qt_feature_config("plugin-manifests" QMAKE_PUBLIC_CONFIG
      NEGATE
      NAME "no_plugin_manifest"
  )
@@ -99,10 +99,10 @@ index e61a49ac82..495c925f43 100644
  )
  qt_feature_config("c++20" QMAKE_PUBLIC_QT_CONFIG)
  qt_feature("c++2a" PUBLIC
-@@ -750,6 +814,17 @@ qt_feature("c++2b" PUBLIC
-     CONDITION QT_FEATURE_cxx20 AND (CMAKE_VERSION VERSION_GREATER_EQUAL "3.20") AND TEST_cxx2b
+@@ -779,6 +843,17 @@ qt_feature("c++2c" PUBLIC
+     CONDITION QT_FEATURE_cxx2b AND (CMAKE_VERSION VERSION_GREATER_EQUAL "3.25") AND TEST_cxx2c
  )
- qt_feature_config("c++2b" QMAKE_PUBLIC_QT_CONFIG)
+ qt_feature_config("c++2c" QMAKE_PUBLIC_QT_CONFIG)
 +qt_feature("c89"
 +    LABEL "C89"
 +)
@@ -117,7 +117,7 @@ index e61a49ac82..495c925f43 100644
  qt_feature("precompile_header"
      LABEL "Using precompiled headers"
      CONDITION BUILD_WITH_PCH AND TEST_precompile_header
-@@ -1279,6 +1354,16 @@ qt_configure_add_summary_entry(
+@@ -1308,6 +1383,16 @@ qt_configure_add_summary_entry(
      ARGS "optimize_full"
  )
  qt_configure_add_summary_entry(ARGS "shared")
@@ -135,7 +135,7 @@ index e61a49ac82..495c925f43 100644
      ARGS "ccache"
      CONDITION UNIX
 diff --git a/mkspecs/features/mac/default_post.prf b/mkspecs/features/mac/default_post.prf
-index 22c84d6473..85ccf9ff8f 100644
+index eaabe2f9..eba4c6c1 100644
 --- a/mkspecs/features/mac/default_post.prf
 +++ b/mkspecs/features/mac/default_post.prf
 @@ -51,6 +51,29 @@ contains(TEMPLATE, .*app) {
@@ -169,7 +169,7 @@ index 22c84d6473..85ccf9ff8f 100644
  # This is especially important for iOS/tvOS/watchOS where no other option is possible.
  !no_default_rpath {
 diff --git a/mkspecs/features/qt.prf b/mkspecs/features/qt.prf
-index acf7bd651f..6092fd5965 100644
+index acf7bd65..6092fd59 100644
 --- a/mkspecs/features/qt.prf
 +++ b/mkspecs/features/qt.prf
 @@ -2,9 +2,6 @@
@@ -182,3 +182,5 @@ index acf7bd651f..6092fd5965 100644
  qtConfig(thread): CONFIG *= thread
  
  #handle defines
+-- 
+2.43.0
