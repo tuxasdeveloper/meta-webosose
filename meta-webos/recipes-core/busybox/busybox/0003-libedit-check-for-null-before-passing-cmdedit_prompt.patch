@@ -12,17 +12,19 @@ Upstream-Status: Pending
  1 file changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/libbb/lineedit.c b/libbb/lineedit.c
-index e14c78707..0166f8f34 100644
+index 543a3f1..5ecf9dd 100644
 --- a/libbb/lineedit.c
 +++ b/libbb/lineedit.c
-@@ -490,7 +490,9 @@ static void beep(void)
-  */
- static void put_prompt_custom(bool is_full)
- {
--	fputs_stdout((is_full ? cmdedit_prompt : prompt_last_line));
+@@ -505,7 +505,9 @@ static void put_prompt_custom(bool is_full)
+ 	/* https://pubs.opengroup.org/onlinepubs/9699919799/utilities/V3_chap02.html
+ 	 * says that shells must write $PSn to stderr, not stdout.
+ 	 */
+-	fputs((is_full ? cmdedit_prompt : prompt_last_line), stderr);
 +	if ( !is_full || NULL != cmdedit_prompt ) {
-+		fputs_stdout((is_full ? cmdedit_prompt : prompt_last_line));
++		fputs((is_full ? cmdedit_prompt : prompt_last_line), stderr);
 +	}
  	cursor = 0;
  	cmdedit_y = cmdedit_prmt_len / cmdedit_termw; /* new quasireal y */
  	cmdedit_x = cmdedit_prmt_len % cmdedit_termw;
+-- 
+2.43.0

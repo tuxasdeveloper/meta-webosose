@@ -18,7 +18,7 @@ After=bluetooth.service
 [Service]
 Type=dbus
 BusName=org.bluez.obex
-ExecStart=/usr/libexec/bluetooth/obexd -r /media/internal
+ExecStart=/usr/libexec/bluetooth/obexd --system-bus -r /media/internal
 Restart=on-failure
 
 [Install]
