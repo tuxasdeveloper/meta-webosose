@@ -19,6 +19,9 @@ inherit webos_filesystem_paths
 
 WEBOS_PKGCONFIG_BUILDDIR = "${B}"
 
+# CMake 4 removed compatibility with cmake_minimum_required < 3.5; many webOS components still declare an older minimum
+EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+
 EXTRA_OECMAKE += "-DWEBOS_INSTALL_ROOT:PATH=/"
 
 WEBOS_TARGET_MACHINE_IMPL ??= "invalid-missing-inherit-webos_machine_impl_dep"
