@@ -15,7 +15,6 @@ inherit native
 # No need to bump PR when changing the values of PV and SRCREV (below)
 PR = "r0"
 
-S = "${UNPACKDIR}/git"
 
 RDEPENDS:${PN} += "jsdoc-to-ts-native"
 

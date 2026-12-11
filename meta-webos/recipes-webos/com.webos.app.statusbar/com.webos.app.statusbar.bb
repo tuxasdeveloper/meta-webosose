@@ -15,7 +15,6 @@ SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
 
 # npm dependencies pinned with checksums from npm-shrinkwrap.json (npm/npmsw fetchers are disabled)
 require ${THISDIR}/${BPN}/npm-srcuri.inc
-S = "${UNPACKDIR}/git"
 PR = "r2"
 
 inherit npm
