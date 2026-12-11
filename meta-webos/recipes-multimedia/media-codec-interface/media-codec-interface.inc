@@ -21,7 +21,7 @@ ANY_OF_DISTRO_FEATURES = "vulkan opengl"
 
 INC_PR = "r21"
 
-COMPATIBLE_MACHINE = "^qemux86$|^qemux86-64$|^raspberrypi3$|^raspberrypi3-64$|^raspberrypi4$|^raspberrypi4-64$"
+COMPATIBLE_MACHINE = "^qemux86$|^qemux86-64$|^raspberrypi3$|^raspberrypi3-64$|^raspberrypi4$|^raspberrypi4-64$|^raspberrypi5$"
 
 CLANG_DEPENDENCY_SUFFIX ?= ""
 DEPENDS = "boost gstreamer1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-bad umediaserver${CLANG_DEPENDENCY_SUFFIX} media-resource-calculator${CLANG_DEPENDENCY_SUFFIX} gst-video-encoder${CLANG_DEPENDENCY_SUFFIX}"

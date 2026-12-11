@@ -33,4 +33,4 @@ S = "${WORKDIR}/git"
 # raspberrypi4-64
 # qemux86
 # qemux86-64
-COMPATIBLE_MACHINE = "^qemux86$|^qemux86-64$|^raspberrypi3$|^raspberrypi3-64$|^raspberrypi4$|^raspberrypi4-64$"
+COMPATIBLE_MACHINE = "^qemux86$|^qemux86-64$|^raspberrypi3$|^raspberrypi3-64$|^raspberrypi4$|^raspberrypi4-64$|^raspberrypi5$"
