@@ -13,14 +13,10 @@ Upstream-Status: Inappropriate [webOS specific]
  1 file changed, 1 insertion(+)
 
 diff --git a/tmpfiles.d/systemd.conf.in b/tmpfiles.d/systemd.conf.in
-index 11a45a3f4b..a1fa787c1d 100644
 --- a/tmpfiles.d/systemd.conf.in
 +++ b/tmpfiles.d/systemd.conf.in
-@@ -68,6 +68,7 @@ d /var/lib/systemd/ephemeral-trees 0755 root root 0
+@@ -65,3 +65,4 @@
  d /var/lib/private 0700 root root -
  d /var/log/private 0700 root root -
  d /var/cache/private 0700 root root -
 +d /media 0775 media media -
- 
- {% if ENABLE_EFI %}
- # Copy sd-stub provided PCR signature and public key file from initrd into /run/, so that it will survive the initrd stage
