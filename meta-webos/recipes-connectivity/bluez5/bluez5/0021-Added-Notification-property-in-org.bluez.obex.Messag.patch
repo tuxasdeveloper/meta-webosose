@@ -34,13 +34,13 @@ Upstream-Status: Inappropriate [webos specific]
  2 files changed, 199 insertions(+), 3 deletions(-)
 
 diff --git a/doc/org.bluez.obex.MessageAccess.rst b/doc/org.bluez.obex.MessageAccess.rst
-index 4f7f07d1b..2508ecdfc 100644
+index 7d784fc..c0414a8 100644
 --- a/doc/org.bluez.obex.MessageAccess.rst
 +++ b/doc/org.bluez.obex.MessageAccess.rst
-@@ -199,3 +199,52 @@ object, dict PushMessage(string sourcefile, string folder, dict args)
+@@ -228,3 +228,52 @@ Possible values:
+ :"IM":
  
- 	:org.bluez.obex.Error.InvalidArguments:
- 	:org.bluez.obex.Error.Failed:
+ 	Instant messaging.
 +
 +Properties dict Notification [readonly]
 +
@@ -91,10 +91,10 @@ index 4f7f07d1b..2508ecdfc 100644
 +				Message Priority, only available for "NewMessage"
 +
 diff --git a/obexd/client/map.c b/obexd/client/map.c
-index 2eb2c17a6..ada9377b8 100644
+index 64efdf5..36ac50b 100644
 --- a/obexd/client/map.c
 +++ b/obexd/client/map.c
-@@ -85,12 +85,25 @@ static const char * const filter_list[] = {
+@@ -103,12 +103,25 @@ static const char * const filter_list[] = {
  #define STATUS_DELETE 1
  #define FILLER_BYTE 0x30
  
@@ -120,7 +120,7 @@ index 2eb2c17a6..ada9377b8 100644
  };
  
  struct pending_request {
-@@ -420,6 +433,20 @@ static void map_msg_free(void *data)
+@@ -447,6 +460,20 @@ static void map_msg_free(void *data)
  	g_free(msg);
  }
  
@@ -141,7 +141,20 @@ index 2eb2c17a6..ada9377b8 100644
  static DBusMessage *map_msg_get(DBusConnection *connection,
  					DBusMessage *message, void *user_data)
  {
-@@ -1849,6 +1876,62 @@ static void map_msg_remove(void *data)
+@@ -2060,8 +2087,12 @@ static gboolean get_supported_types(const GDBusPropertyTable *property,
+ 	return TRUE;
+ }
+ 
++static gboolean map_get_msg_notification(const GDBusPropertyTable *property,
++					DBusMessageIter *iter, void *data);
++
+ static const GDBusPropertyTable map_properties[] = {
+ 	{ "SupportedTypes", "as", get_supported_types },
++	{ "Notification", "a{sv}", map_get_msg_notification },
+ 	{ }
+ };
+ 
+@@ -2076,6 +2107,62 @@ static void map_msg_remove(void *data)
  	g_free(path);
  }
  
@@ -204,7 +217,7 @@ index 2eb2c17a6..ada9377b8 100644
  static void map_handle_new_message(struct map_data *map,
  							struct map_event *event)
  {
-@@ -1859,7 +1942,15 @@ static void map_handle_new_message(struct map_data *map,
+@@ -2086,7 +2173,15 @@ static void map_handle_new_message(struct map_data *map,
  	if (msg)
  		g_hash_table_remove(map->messages, &event->handle);
  
@@ -221,7 +234,7 @@ index 2eb2c17a6..ada9377b8 100644
  }
  
  static void map_handle_status_changed(struct map_data *map,
-@@ -1880,6 +1971,8 @@ static void map_handle_status_changed(struct map_data *map,
+@@ -2107,6 +2202,8 @@ static void map_handle_status_changed(struct map_data *map,
  
  	g_dbus_emit_property_changed(conn, msg->path, MAP_MSG_INTERFACE,
  								"Status");
@@ -230,7 +243,7 @@ index 2eb2c17a6..ada9377b8 100644
  }
  
  static void map_handle_folder_changed(struct map_data *map,
-@@ -1903,6 +1996,8 @@ static void map_handle_folder_changed(struct map_data *map,
+@@ -2130,6 +2227,8 @@ static void map_handle_folder_changed(struct map_data *map,
  
  	g_dbus_emit_property_changed(conn, msg->path, MAP_MSG_INTERFACE,
  								"Folder");
@@ -239,7 +252,7 @@ index 2eb2c17a6..ada9377b8 100644
  }
  
  static void map_handle_notification(struct map_event *event, void *user_data)
-@@ -1945,6 +2040,49 @@ static void map_handle_notification(struct map_event *event, void *user_data)
+@@ -2172,6 +2271,44 @@ static void map_handle_notification(struct map_event *event, void *user_data)
  	}
  }
  
@@ -281,15 +294,10 @@ index 2eb2c17a6..ada9377b8 100644
 +	return TRUE;
 +}
 +
-+static const GDBusPropertyTable map_properties[] = {
-+	{ "Notification", "a{sv}", map_get_msg_notification },
-+	{ }
-+};
-+
  static bool set_notification_registration(struct map_data *map, bool status)
  {
  	struct obc_transfer *transfer;
-@@ -1992,6 +2130,8 @@ static void map_free(void *data)
+@@ -2219,6 +2356,8 @@ static void map_free(void *data)
  
  	obc_session_unref(map->session);
  	g_hash_table_unref(map->messages);
@@ -298,23 +306,20 @@ index 2eb2c17a6..ada9377b8 100644
  	g_free(map);
  }
  
-@@ -2044,10 +2184,17 @@ static int map_probe(struct obc_session *session)
+@@ -2300,7 +2439,13 @@ static int map_probe(struct obc_session *session)
  
  	DBG("%s, instance id %d", path, map->mas_instance_id);
  
 -	set_notification_registration(map, true);
-+	if(set_notification_registration(map, true)){
++	if (set_notification_registration(map, true)) {
 +		map->notification = g_try_new0(struct map_notification, 1);
-+		if(!map->notification)
-+		{
++		if (!map->notification) {
 +			map_free(map);
 +			return -ENOMEM;
 +		}
 +	}
  
  	if (!g_dbus_register_interface(conn, path, MAP_INTERFACE, map_methods,
--					NULL, NULL, map, map_free)) {
-+					NULL, map_properties, map, map_free)) {
- 		map_free(map);
- 
- 		return -ENOMEM;
+ 					NULL, map_properties, map, map_free)) {
+-- 
+2.43.0

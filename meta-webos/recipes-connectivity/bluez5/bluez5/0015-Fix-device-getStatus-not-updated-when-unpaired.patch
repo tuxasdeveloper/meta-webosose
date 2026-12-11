@@ -28,10 +28,10 @@ Upstream-Status: Inappropriate [webos specific]
  1 file changed, 4 insertions(+), 4 deletions(-)
 
 diff --git a/src/device.c b/src/device.c
-index 7cd991748..150d0745a 100644
+index 6d3f5b5..55b2b3b 100644
 --- a/src/device.c
 +++ b/src/device.c
-@@ -2213,13 +2213,13 @@ static void device_profile_connected(struct btd_device *dev,
+@@ -2478,13 +2478,13 @@ static void device_profile_connected(struct btd_device *dev,
  
  	DBG("%s %s (%d)", profile->name, strerror(-err), -err);
  
@@ -49,3 +49,5 @@ index 7cd991748..150d0745a 100644
  	}
  
  	if (dev->pending == NULL)
+-- 
+2.43.0

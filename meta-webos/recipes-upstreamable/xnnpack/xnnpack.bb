@@ -39,12 +39,12 @@ SRCREV_FORMAT = "main_cpuinfo_clog_fp16_fxdif_pthreadpool_psimd"
 
 SRC_URI += " \
     git://github.com/google/XNNPACK;branch=master;name=main;protocol=https \
-    git://github.com/pytorch/cpuinfo;branch=main;protocol=https;destsuffix=git/cpuinfo-source;name=cpuinfo \
-    git://github.com/pytorch/cpuinfo;branch=main;protocol=https;destsuffix=git/clog-source;name=clog \
-    git://github.com/Maratyszcza/FP16;branch=master;protocol=https;destsuffix=git/FP16-source;name=fp16 \
-    git://github.com/Maratyszcza/FXdiv;branch=master;protocol=https;destsuffix=git/FXdiv-source;name=fxdiv \
-    git://github.com/Maratyszcza/pthreadpool;branch=master;protocol=https;destsuffix=git/pthreadpool-source;name=pthreadpool \
-    git://github.com/Maratyszcza/psimd;branch=master;protocol=https;destsuffix=git/psimd-source;name=psimd \
+    git://github.com/pytorch/cpuinfo;branch=main;protocol=https;destsuffix=${BP}/cpuinfo-source;name=cpuinfo \
+    git://github.com/pytorch/cpuinfo;branch=main;protocol=https;destsuffix=${BP}/clog-source;name=clog \
+    git://github.com/Maratyszcza/FP16;branch=master;protocol=https;destsuffix=${BP}/FP16-source;name=fp16 \
+    git://github.com/Maratyszcza/FXdiv;branch=master;protocol=https;destsuffix=${BP}/FXdiv-source;name=fxdiv \
+    git://github.com/Maratyszcza/pthreadpool;branch=master;protocol=https;destsuffix=${BP}/pthreadpool-source;name=pthreadpool \
+    git://github.com/Maratyszcza/psimd;branch=master;protocol=https;destsuffix=${BP}/psimd-source;name=psimd \
     file://0001-Fix-return-type-issues.patch \
     file://git/CMakeLists.txt \
     file://git/cmake/xnnpack-config.cmake.in \
@@ -55,6 +55,12 @@ SRC_URI += " \
 "
 
 inherit cmake
+
+# The file://git/... files are unpacked to ${UNPACKDIR}/git, overlay them on the
+# git checkout (S is ${UNPACKDIR}/${BP} since wrynose).
+do_unpack:append() {
+    cp -a ${UNPACKDIR}/git/. ${S}/
+}
 
 PR = "r4"
 

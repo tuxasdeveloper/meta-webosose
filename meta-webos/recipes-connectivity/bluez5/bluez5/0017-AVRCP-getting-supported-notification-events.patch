@@ -27,10 +27,10 @@ Upstream-Status: Inappropriate [webos specific]
  3 files changed, 23 insertions(+)
 
 diff --git a/profiles/audio/avrcp.c b/profiles/audio/avrcp.c
-index f3f2009..4f17740 100644
+index 7632195..925a292 100644
 --- a/profiles/audio/avrcp.c
 +++ b/profiles/audio/avrcp.c
-@@ -3998,6 +3998,7 @@ static gboolean avrcp_get_capabilities_resp(struct avctp *conn, uint8_t code,
+@@ -4123,6 +4123,7 @@ static gboolean avrcp_get_capabilities_resp(struct avctp *conn, uint8_t code,
  			break;
  		}
  	}
@@ -39,10 +39,10 @@ index f3f2009..4f17740 100644
  	if (!session->controller || !session->controller->player)
  		return FALSE;
 diff --git a/src/device.c b/src/device.c
-index 150d074..df0aa3f 100644
+index 55b2b3b..f896bf8 100644
 --- a/src/device.c
 +++ b/src/device.c
-@@ -300,6 +300,7 @@ struct btd_device {
+@@ -321,6 +321,7 @@ struct btd_device {
  	struct key_code passththough_key;
  	uint8_t		avrcp_ct_features;
  	uint8_t		avrcp_tg_features;
@@ -50,7 +50,7 @@ index 150d074..df0aa3f 100644
  };
  
  static const uint16_t uuid_list[] = {
-@@ -1531,6 +1532,17 @@ static gboolean dev_property_get_key_code(const GDBusPropertyTable *property,
+@@ -1652,6 +1653,17 @@ static gboolean dev_property_get_key_code(const GDBusPropertyTable *property,
  	return TRUE;
  }
  
@@ -68,7 +68,7 @@ index 150d074..df0aa3f 100644
  static gboolean dev_property_get_avrcp_ct_feature(const GDBusPropertyTable *property,
  					DBusMessageIter *iter, void *data)
  {
-@@ -2376,6 +2388,14 @@ void set_avrcp_feature(struct btd_device *dev, uint8_t feature, bool is_controll
+@@ -2650,6 +2662,14 @@ void set_avrcp_feature(struct btd_device *dev, uint8_t feature, bool is_controll
  	}
  }
  
@@ -83,7 +83,7 @@ index 150d074..df0aa3f 100644
  static void add_service_data(void *data, void *user_data)
  {
  	struct eir_sd *sd = data;
-@@ -3424,6 +3444,7 @@ static const GDBusPropertyTable device_properties[] = {
+@@ -3918,6 +3938,7 @@ static const GDBusPropertyTable device_properties[] = {
  				NULL, dev_property_avrcp_ct_feature_exist},
  	{ "AvrcpTGFeatures", "y", dev_property_get_avrcp_tg_feature,
  				NULL, dev_property_avrcp_tg_feature_exist},
@@ -92,12 +92,13 @@ index 150d074..df0aa3f 100644
  				NULL, dev_property_service_data_exist },
  	{ "TxPower", "n", dev_property_get_tx_power, NULL,
 diff --git a/src/device.h b/src/device.h
-index 19e4971..c68e828 100644
+index 7785ef4..5f84d35 100644
 --- a/src/device.h
 +++ b/src/device.h
-@@ -209,3 +209,4 @@ void recieve_passThrough_commands(struct btd_device *dev, const char* code, cons
+@@ -252,3 +252,4 @@ void recieve_passThrough_commands(struct btd_device *dev, const char* code, cons
  void media_play_request(struct btd_device *dev);
  void media_metadata_request(struct btd_device *dev);
  void set_avrcp_feature(struct btd_device *dev, uint8_t feature, bool is_controller);
 +void set_avrcp_ct_supported_events(struct btd_device* dev, uint16_t supportedEvents);
-
+-- 
+2.43.0

@@ -27,33 +27,23 @@ Upstream-Status: Inappropriate [webos specific]
  profiles/audio/transport.c | 4 ++--
  2 files changed, 4 insertions(+), 4 deletions(-)
 
-diff --git a/profiles/audio/media.c b/profiles/audio/media.c
-index 3cf27c596..af5d809ba 100644
---- a/profiles/audio/media.c
-+++ b/profiles/audio/media.c
-@@ -1989,8 +1989,8 @@ static void media_player_set_volume(int8_t volume, struct btd_device *dev,
- {
- 	struct media_player *mp = user_data;
- 
--	if (mp->volume == volume)
--		return;
-+	/*if (mp->volume == volume)
-+		return;*/
- 
- 	mp->volume = volume;
- }
 diff --git a/profiles/audio/transport.c b/profiles/audio/transport.c
-index f8a9116b3..5dde03321 100644
+index 4a897b4..66e000f 100644
 --- a/profiles/audio/transport.c
 +++ b/profiles/audio/transport.c
-@@ -1882,8 +1882,8 @@ void media_transport_update_volume(struct media_transport *transport,
- 		return;
+@@ -2814,10 +2814,9 @@ void media_transport_set_a2dp_volume(struct btd_device *dev, int volume)
+ 			continue;
  
- 	/* Check if volume really changed */
--	if (a2dp->volume == volume)
--		return;
-+	/*if (a2dp->volume == volume)
-+		return;*/
+ 		a2dp = transport->data;
+-		if (a2dp->volume != volume) {
+-			a2dp->volume = volume;
+-			media_transport_emit_volume(transport);
+-		}
++		/* webOS: always emit, even if the volume did not change */
++		a2dp->volume = volume;
++		media_transport_emit_volume(transport);
+ 		break;
+ 	}
  
- 	a2dp->volume = volume;
- 
+-- 
+2.43.0

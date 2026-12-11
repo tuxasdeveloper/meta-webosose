@@ -30,11 +30,11 @@ Upstream-Status: Pending
  1 file changed, 28 insertions(+)
 
 diff --git a/src/device.c b/src/device.c
-index ccc9b41fc..41d271e04 100644
+index 1d53b21..c71eeed 100644
 --- a/src/device.c
 +++ b/src/device.c
-@@ -2583,6 +2583,33 @@ static DBusMessage *dev_connect(DBusConnection *conn, DBusMessage *msg,
- 	return connect_profiles(dev, bdaddr_type, msg, NULL);
+@@ -2875,6 +2875,33 @@ static DBusMessage *dev_connect(DBusConnection *conn, DBusMessage *msg,
+ 	return device_connect_profiles(dev, bdaddr_type, msg, NULL);
  }
  
 +static DBusMessage *dev_connect_gatt(DBusConnection *conn, DBusMessage *msg,
@@ -67,7 +67,7 @@ index ccc9b41fc..41d271e04 100644
  static DBusMessage *connect_profile(DBusConnection *conn, DBusMessage *msg,
  							void *user_data)
  {
-@@ -3182,6 +3209,7 @@ static DBusMessage *cancel_pairing(DBusConnection *conn, DBusMessage *msg,
+@@ -3598,6 +3625,7 @@ static DBusMessage *get_service_records(DBusConnection *conn, DBusMessage *msg,
  static const GDBusMethodTable device_methods[] = {
  	{ GDBUS_ASYNC_METHOD("Disconnect", NULL, NULL, dev_disconnect) },
  	{ GDBUS_ASYNC_METHOD("Connect", NULL, NULL, dev_connect) },
@@ -75,3 +75,5 @@ index ccc9b41fc..41d271e04 100644
  	{ GDBUS_ASYNC_METHOD("ConnectProfile", GDBUS_ARGS({ "UUID", "s" }),
  						NULL, connect_profile) },
  	{ GDBUS_ASYNC_METHOD("DisconnectProfile", GDBUS_ARGS({ "UUID", "s" }),
+-- 
+2.43.0

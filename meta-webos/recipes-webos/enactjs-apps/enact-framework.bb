@@ -13,8 +13,8 @@ inherit webos_enactjs_env
 
 
 SRC_URI = " \
-    ${ENACTJS_GIT_REPO}/moonstone.git;name=main${WEBOS_GIT_PROTOCOL};nobranch=1;destsuffix=git/moonstone \
-    ${ENACTJS_GIT_REPO}/enact;name=enact${WEBOS_GIT_PROTOCOL};nobranch=1;destsuffix=git/enact \
+    ${ENACTJS_GIT_REPO}/moonstone.git;name=main${WEBOS_GIT_PROTOCOL};nobranch=1;destsuffix=${BP}/moonstone \
+    ${ENACTJS_GIT_REPO}/enact;name=enact${WEBOS_GIT_PROTOCOL};nobranch=1;destsuffix=${BP}/enact \
 "
 
 # NOTE: PV is the Moonstone version (which uses the Semantic Versioning spec),

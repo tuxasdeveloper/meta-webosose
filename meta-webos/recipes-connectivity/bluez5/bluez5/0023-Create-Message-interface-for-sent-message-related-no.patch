@@ -23,10 +23,10 @@ Upstream-Status: Inappropriate [webos specific]
  1 file changed, 16 insertions(+)
 
 diff --git a/obexd/client/map.c b/obexd/client/map.c
-index ada9377b8..713de34c2 100644
+index 36ac50b..3aa919d 100644
 --- a/obexd/client/map.c
 +++ b/obexd/client/map.c
-@@ -1938,6 +1938,7 @@ static void map_handle_new_message(struct map_data *map,
+@@ -2169,6 +2169,7 @@ static void map_handle_new_message(struct map_data *map,
  	struct map_msg *msg;
  
  	msg = g_hash_table_lookup(map->messages, &event->handle);
@@ -34,7 +34,7 @@ index ada9377b8..713de34c2 100644
  	/* New message event can be used if a new message replaces an old one */
  	if (msg)
  		g_hash_table_remove(map->messages, &event->handle);
-@@ -1953,6 +1954,17 @@ static void map_handle_new_message(struct map_data *map,
+@@ -2184,6 +2185,17 @@ static void map_handle_new_message(struct map_data *map,
  	}
  }
  
@@ -52,7 +52,7 @@ index ada9377b8..713de34c2 100644
  static void map_handle_status_changed(struct map_data *map,
  							struct map_event *event,
  							const char *status)
-@@ -2016,15 +2028,19 @@ static void map_handle_notification(struct map_event *event, void *user_data)
+@@ -2247,15 +2259,19 @@ static void map_handle_notification(struct map_event *event, void *user_data)
  		map_handle_status_changed(map, event, "notification");
  		break;
  	case MAP_ET_DELIVERY_SUCCESS:
@@ -72,3 +72,5 @@ index ada9377b8..713de34c2 100644
  		map_handle_status_changed(map, event, "sending-failure");
  		break;
  	case MAP_ET_MESSAGE_DELETED:
+-- 
+2.43.0

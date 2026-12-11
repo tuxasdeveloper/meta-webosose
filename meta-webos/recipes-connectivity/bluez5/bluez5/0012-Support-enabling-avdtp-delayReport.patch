@@ -34,10 +34,10 @@ Upstream-Status: Pending
  11 files changed, 97 insertions(+)
 
 diff --git a/profiles/audio/a2dp.c b/profiles/audio/a2dp.c
-index b43161a..5ce4394 100644
+index 93cf11f..29bf844 100644
 --- a/profiles/audio/a2dp.c
 +++ b/profiles/audio/a2dp.c
-@@ -2391,6 +2391,14 @@ found:
+@@ -2594,6 +2594,14 @@ found:
  	return avdtp_ref(chan->session);
  }
  
@@ -53,22 +53,22 @@ index b43161a..5ce4394 100644
  {
  	struct a2dp_channel *chan = user_data;
 diff --git a/profiles/audio/a2dp.h b/profiles/audio/a2dp.h
-index 615b641..af67ee6 100644
+index e742b5d..67059ca 100644
 --- a/profiles/audio/a2dp.h
 +++ b/profiles/audio/a2dp.h
-@@ -77,6 +77,7 @@ gboolean a2dp_cancel(unsigned int id);
- gboolean a2dp_sep_lock(struct a2dp_sep *sep, struct avdtp *session);
+@@ -83,6 +83,7 @@ gboolean a2dp_sep_lock(struct a2dp_sep *sep, struct avdtp *session);
  gboolean a2dp_sep_unlock(struct a2dp_sep *sep, struct avdtp *session);
- struct avdtp_stream *a2dp_sep_get_stream(struct a2dp_sep *sep);
+ struct avdtp_stream *a2dp_sep_get_stream(struct a2dp_sep *sep,
+ 						struct avdtp *session);
 +void a2dp_sep_set_delay_reporting(struct a2dp_sep *sep, bool delay_reporting);
  struct btd_device *a2dp_setup_get_device(struct a2dp_setup *setup);
  const char *a2dp_setup_remote_path(struct a2dp_setup *setup);
  struct avdtp *a2dp_avdtp_get(struct btd_device *device);
 diff --git a/profiles/audio/avdtp.c b/profiles/audio/avdtp.c
-index 3667e08..85faf0f 100644
+index 56d27b9..3290e71 100644
 --- a/profiles/audio/avdtp.c
 +++ b/profiles/audio/avdtp.c
-@@ -469,6 +469,11 @@ static gboolean try_send(int sk, void *data, size_t len)
+@@ -473,6 +473,11 @@ static gboolean try_send(int sk, void *data, size_t len)
  	return TRUE;
  }
  
@@ -81,21 +81,21 @@ index 3667e08..85faf0f 100644
  				uint8_t message_type, uint8_t signal_id,
  				void *data, size_t len)
 diff --git a/profiles/audio/avdtp.h b/profiles/audio/avdtp.h
-index 102a260..b167f2d 100644
+index 10c8f49..ce15cd3 100644
 --- a/profiles/audio/avdtp.h
 +++ b/profiles/audio/avdtp.h
-@@ -311,3 +311,4 @@ struct avdtp_server *avdtp_get_server(struct avdtp_local_sep *lsep);
+@@ -312,3 +312,4 @@ struct avdtp_server *avdtp_get_server(struct avdtp_local_sep *lsep);
  struct avdtp *avdtp_new(GIOChannel *chan, struct btd_device *device,
  							struct queue *lseps);
  uint16_t avdtp_get_version(struct avdtp *session);
 +void avdtp_local_sep_set_delay_report(struct avdtp_local_sep *lsep, bool delay_reporting);
 diff --git a/profiles/audio/media.c b/profiles/audio/media.c
-index af5d809..27d621b 100644
+index 8d15807..b880531 100644
 --- a/profiles/audio/media.c
 +++ b/profiles/audio/media.c
-@@ -133,6 +133,19 @@ struct media_player {
- 
+@@ -174,6 +174,19 @@ struct local_player_cbs {
  static GSList *adapters = NULL;
+ static struct queue *local_player_watches;
  
 +void media_set_delay_reporting(struct media_adapter *media_adapter, bool delay_reporting)
 +{
@@ -113,7 +113,7 @@ index af5d809..27d621b 100644
  static void endpoint_request_free(struct endpoint_request *request)
  {
  	if (request->call)
-@@ -1485,6 +1498,9 @@ media_endpoint_create(struct media_adapter *adapter,
+@@ -1611,6 +1624,9 @@ media_endpoint_create(struct media_adapter *adapter,
  	}
  
  	endpoint->adapter = adapter;
@@ -123,7 +123,7 @@ index af5d809..27d621b 100644
  
  	for (i = 0; i < ARRAY_SIZE(init_table); i++) {
  		init = &init_table[i];
-@@ -3309,6 +3325,7 @@ int media_register(struct btd_adapter *btd_adapter)
+@@ -3685,6 +3701,7 @@ int media_register(struct btd_adapter *btd_adapter)
  		return -1;
  	}
  
@@ -132,7 +132,7 @@ index af5d809..27d621b 100644
  
  	return 0;
 diff --git a/profiles/audio/media.h b/profiles/audio/media.h
-index 2b57987..704a25e 100644
+index 1c43075..1af4c8a 100644
 --- a/profiles/audio/media.h
 +++ b/profiles/audio/media.h
 @@ -10,6 +10,7 @@
@@ -140,19 +140,20 @@ index 2b57987..704a25e 100644
  
  struct media_endpoint;
 +struct media_adapter;
+ struct local_player;
  
  typedef void (*media_endpoint_cb_t) (struct media_endpoint *endpoint,
- 					void *ret, int size, void *user_data);
-@@ -24,3 +25,4 @@ struct btd_adapter *media_endpoint_get_btd_adapter(
- 					struct media_endpoint *endpoint);
- bool media_endpoint_is_broadcast(struct media_endpoint *endpoint);
- int8_t media_player_get_device_volume(struct btd_device *device);
+@@ -81,3 +82,5 @@ typedef void (*local_player_added_t)(struct local_player *lp, void *user_data);
+ unsigned int local_player_register_watch(local_player_added_t cb,
+ 							void *user_data);
+ void local_player_unregister_watch(unsigned int id);
++
 +void media_set_delay_reporting(struct media_adapter* adapter, bool delay_reporting);
 diff --git a/src/adapter.c b/src/adapter.c
-index 022390f..5c3b903 100644
+index 1023e43..39599e6 100644
 --- a/src/adapter.c
 +++ b/src/adapter.c
-@@ -67,6 +67,7 @@
+@@ -68,6 +68,7 @@
  #include "adv_monitor.h"
  #include "eir.h"
  #include "battery.h"
@@ -160,7 +161,7 @@ index 022390f..5c3b903 100644
  
  #define MODE_OFF		0x00
  #define MODE_CONNECTABLE	0x01
-@@ -287,6 +288,9 @@ struct btd_adapter {
+@@ -289,6 +290,9 @@ struct btd_adapter {
  	bool filtered_discovery;	/* we are doing filtered discovery */
  	bool no_scan_restart_delay;	/* when this flag is set, restart scan
  					 * without delay */
@@ -170,7 +171,7 @@ index 022390f..5c3b903 100644
  	uint8_t discovery_type;		/* current active discovery type */
  	uint8_t discovery_enable;	/* discovery enabled/disabled */
  	bool discovery_suspended;	/* discovery has been suspended */
-@@ -366,6 +370,11 @@ typedef enum {
+@@ -367,6 +371,11 @@ typedef enum {
  	ADAPTER_AUTHORIZE_CHECK_CONNECTED
  } adapter_authorize_type;
  
@@ -182,7 +183,7 @@ index 022390f..5c3b903 100644
  static struct btd_adapter *btd_adapter_lookup(uint16_t index)
  {
  	GList *list;
-@@ -568,6 +577,8 @@ static void store_adapter_info(struct btd_adapter *adapter)
+@@ -586,6 +595,8 @@ static void store_adapter_info(struct btd_adapter *adapter)
  
  	g_key_file_set_boolean(key_file, "General", "Discoverable",
  							discoverable);
@@ -191,7 +192,7 @@ index 022390f..5c3b903 100644
  
  	if (adapter->discoverable_timeout != btd_opts.discovto)
  		g_key_file_set_integer(key_file, "General",
-@@ -3506,6 +3517,30 @@ static gboolean property_get_roles(const GDBusPropertyTable *property,
+@@ -3539,6 +3550,30 @@ static gboolean property_get_roles(const GDBusPropertyTable *property,
  
  	return TRUE;
  }
@@ -222,7 +223,7 @@ index 022390f..5c3b903 100644
  
  static void property_append_experimental(void *data, void *user_data)
  {
-@@ -3932,6 +3967,7 @@ static const GDBusPropertyTable adapter_properties[] = {
+@@ -3985,6 +4020,7 @@ static const GDBusPropertyTable adapter_properties[] = {
  					property_experimental_exists },
  	{ "Manufacturer", "q", property_get_manufacturer },
  	{ "Version", "y", property_get_version },
@@ -230,7 +231,7 @@ index 022390f..5c3b903 100644
  	{ }
  };
  
-@@ -5343,6 +5379,11 @@ bool btd_adapter_get_bredr(struct btd_adapter *adapter)
+@@ -5426,6 +5462,11 @@ bool btd_adapter_get_bredr(struct btd_adapter *adapter)
  	return false;
  }
  
@@ -242,7 +243,7 @@ index 022390f..5c3b903 100644
  struct btd_gatt_database *btd_adapter_get_database(struct btd_adapter *adapter)
  {
  	if (!adapter)
-@@ -6884,6 +6925,15 @@ static void load_config(struct btd_adapter *adapter)
+@@ -7011,6 +7052,15 @@ static void load_config(struct btd_adapter *adapter)
  		gerr = NULL;
  	}
  
@@ -258,7 +259,7 @@ index 022390f..5c3b903 100644
  	g_key_file_free(key_file);
  }
  
-@@ -6920,6 +6970,7 @@ static struct btd_adapter *btd_adapter_new(uint16_t index)
+@@ -7047,6 +7097,7 @@ static struct btd_adapter *btd_adapter_new(uint16_t index)
  						btd_opts.did_version);
  	adapter->discoverable_timeout = btd_opts.discovto;
  	adapter->pairable_timeout = btd_opts.pairto;
@@ -266,7 +267,7 @@ index 022390f..5c3b903 100644
  
  	DBG("System name: %s", adapter->system_name);
  	DBG("Major class: %u", adapter->major_class);
-@@ -6930,6 +6981,7 @@ static struct btd_adapter *btd_adapter_new(uint16_t index)
+@@ -7057,6 +7108,7 @@ static struct btd_adapter *btd_adapter_new(uint16_t index)
  	if (blocked > 0)
  		DBG("Power state: %s",
  			adapter_power_state_str(adapter->power_state));
@@ -275,7 +276,7 @@ index 022390f..5c3b903 100644
  	adapter->auths = g_queue_new();
  	adapter->exps = queue_new();
 diff --git a/src/adapter.h b/src/adapter.h
-index ca96c1f..908cba0 100644
+index cdcee69..dbe2e10 100644
 --- a/src/adapter.h
 +++ b/src/adapter.h
 @@ -26,6 +26,7 @@
@@ -286,7 +287,7 @@ index ca96c1f..908cba0 100644
  
  struct btd_adapter *btd_adapter_get_default(void);
  bool btd_adapter_is_default(struct btd_adapter *adapter);
-@@ -69,6 +70,8 @@ bool btd_adapter_get_powered(struct btd_adapter *adapter);
+@@ -71,6 +72,8 @@ bool btd_adapter_get_powered(struct btd_adapter *adapter);
  bool btd_adapter_get_connectable(struct btd_adapter *adapter);
  bool btd_adapter_get_discoverable(struct btd_adapter *adapter);
  bool btd_adapter_get_bredr(struct btd_adapter *adapter);
@@ -296,22 +297,22 @@ index ca96c1f..908cba0 100644
  struct btd_gatt_database *btd_adapter_get_database(struct btd_adapter *adapter);
  
 diff --git a/src/btd.h b/src/btd.h
-index b7e7ebd..1766898 100644
+index 1b52170..c1b5abe 100644
 --- a/src/btd.h
 +++ b/src/btd.h
-@@ -129,6 +129,7 @@ struct btd_opts {
- 	bool		refresh_discovery;
- 	bool		experimental;
+@@ -145,6 +145,7 @@ struct btd_opts {
+ 	bool		testing;
+ 	bool		filter_discoverable;
  	struct queue	*kernel;
 +	gboolean	delay_report;
  
  	uint16_t	did_source;
  	uint16_t	did_vendor;
 diff --git a/src/main.c b/src/main.c
-index b1339c2..57b39bd 100644
+index 59df0ad..8f469c4 100644
 --- a/src/main.c
 +++ b/src/main.c
-@@ -82,6 +82,7 @@ static const char *supported_options[] = {
+@@ -83,6 +83,7 @@ static const char *supported_options[] = {
  	"MultiProfile",
  	"FastConnectable",
  	"SecureConnections",
@@ -319,18 +320,19 @@ index b1339c2..57b39bd 100644
  	"Privacy",
  	"JustWorksRepairing",
  	"TemporaryTimeout",
-@@ -1036,6 +1037,9 @@ static void parse_general(GKeyFile *config)
+@@ -1069,6 +1070,10 @@ static void parse_general(GKeyFile *config)
  	parse_config_u32(config, "General", "RemoteNameRequestRetryDelay",
  					&btd_opts.name_request_retry_delay,
  					0, UINT32_MAX);
 +
 +	parse_config_bool(config, "General", "DelayReport",
 +					(bool *)&btd_opts.delay_report);
++
+ 	parse_config_bool(config, "General", "FilterDiscoverable",
+ 						&btd_opts.filter_discoverable);
  }
- 
- static void parse_gatt_cache(GKeyFile *config)
 diff --git a/src/main.conf b/src/main.conf
-index 085c81a..b3ce9a6 100644
+index 724c4b4..4c36bd8 100644
 --- a/src/main.conf
 +++ b/src/main.conf
 @@ -69,6 +69,9 @@
@@ -343,3 +345,5 @@ index 085c81a..b3ce9a6 100644
  # Default privacy setting.
  # Enables use of private address.
  # Possible values for LE mode: "off", "network/on", "device"
+-- 
+2.43.0

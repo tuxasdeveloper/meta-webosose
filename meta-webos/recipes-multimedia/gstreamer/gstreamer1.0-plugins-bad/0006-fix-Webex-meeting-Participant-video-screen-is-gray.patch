@@ -32,10 +32,10 @@ Upstream-Status: Submitted [http://gpro.lge.com/c/webos-pro/gst-plugins-bad/+/37
  1 file changed, 17 insertions(+), 1 deletion(-)
 
 diff --git a/gst-libs/gst/codecparsers/gsth264parser.c b/gst-libs/gst/codecparsers/gsth264parser.c
-index ec5cd3a..334aa36 100644
+index fa94924..1e3eb8b 100644
 --- a/gst-libs/gst/codecparsers/gsth264parser.c
 +++ b/gst-libs/gst/codecparsers/gsth264parser.c
-@@ -1433,7 +1433,7 @@ GstH264ParserResult
+@@ -1471,7 +1471,7 @@ GstH264ParserResult
  gst_h264_parser_identify_nalu_unchecked (GstH264NalParser * nalparser,
      const guint8 * data, guint offset, gsize size, GstH264NalUnit * nalu)
  {
@@ -44,7 +44,7 @@ index ec5cd3a..334aa36 100644
  
    memset (nalu, 0, sizeof (*nalu));
  
-@@ -1460,6 +1460,22 @@ gst_h264_parser_identify_nalu_unchecked (GstH264NalParser * nalparser,
+@@ -1498,6 +1498,22 @@ gst_h264_parser_identify_nalu_unchecked (GstH264NalParser * nalparser,
    nalu->data = (guint8 *) data;
    nalu->size = size - nalu->offset;
  
@@ -65,5 +65,7 @@ index ec5cd3a..334aa36 100644
 +  }
 +
    if (!gst_h264_parse_nalu_header (nalu)) {
-     GST_WARNING ("error parsing \"NAL unit header\"");
+     GST_DEBUG ("not enough data to parse \"NAL unit header\"");
      nalu->size = 0;
+-- 
+2.43.0

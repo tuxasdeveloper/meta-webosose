@@ -26,10 +26,10 @@ Upstream-Status: Inappropriate [webos specific]
  1 file changed, 33 insertions(+), 5 deletions(-)
 
 diff --git a/profiles/audio/player.c b/profiles/audio/player.c
-index 13ac07f28..2151e1bca 100644
+index 2ff66a2..5574475 100644
 --- a/profiles/audio/player.c
 +++ b/profiles/audio/player.c
-@@ -711,6 +711,12 @@ void media_player_search_complete(struct media_player *mp, int ret)
+@@ -734,6 +734,12 @@ void media_player_search_complete(struct media_player *mp, int ret)
  	if (search == NULL) {
  		search = g_new0(struct media_folder, 1);
  		search->item = media_player_create_subfolder(mp, "search", 0);
@@ -42,7 +42,7 @@ index 13ac07f28..2151e1bca 100644
  		mp->search = search;
  		mp->folders = g_slist_prepend(mp->folders, search);
  	}
-@@ -1850,6 +1856,17 @@ void media_item_set_playable(struct media_item *item, bool value)
+@@ -1877,6 +1883,17 @@ void media_item_set_playable(struct media_item *item, bool value)
  					MEDIA_ITEM_INTERFACE, "Playable");
  }
  
@@ -60,7 +60,7 @@ index 13ac07f28..2151e1bca 100644
  static struct media_item *media_folder_create_item(struct media_player *mp,
  						struct media_folder *folder,
  						const char *name,
-@@ -1858,6 +1875,7 @@ static struct media_item *media_folder_create_item(struct media_player *mp,
+@@ -1885,6 +1902,7 @@ static struct media_item *media_folder_create_item(struct media_player *mp,
  {
  	struct media_item *item;
  	const char *strtype;
@@ -68,7 +68,7 @@ index 13ac07f28..2151e1bca 100644
  
  	item = media_folder_find_item(folder, uid);
  	if (item != NULL)
-@@ -1872,14 +1890,24 @@ static struct media_item *media_folder_create_item(struct media_player *mp,
+@@ -1899,14 +1917,24 @@ static struct media_item *media_folder_create_item(struct media_player *mp,
  	item = g_new0(struct media_item, 1);
  	item->player = mp;
  	item->uid = uid;
@@ -98,3 +98,5 @@ index 13ac07f28..2151e1bca 100644
  	item->type = type;
  	item->folder_type = PLAYER_FOLDER_TYPE_INVALID;
  
+-- 
+2.43.0

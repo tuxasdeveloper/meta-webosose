@@ -24,10 +24,10 @@ Upstream-Status: Pending
  1 file changed, 17 insertions(+)
 
 diff --git a/src/device.c b/src/device.c
-index 9b58e0c4e..021bd29ae 100644
+index 4ff7ba5..1d53b21 100644
 --- a/src/device.c
 +++ b/src/device.c
-@@ -221,6 +221,7 @@ struct btd_device {
+@@ -236,6 +236,7 @@ struct btd_device {
  	char		name[MAX_NAME_LENGTH + 1];
  	char		*alias;
  	uint32_t	class;
@@ -35,7 +35,7 @@ index 9b58e0c4e..021bd29ae 100644
  	uint16_t	vendor_src;
  	uint16_t	vendor;
  	uint16_t	product;
-@@ -1013,6 +1014,21 @@ static gboolean dev_property_get_class(const GDBusPropertyTable *property,
+@@ -1124,6 +1125,21 @@ static gboolean dev_property_get_class(const GDBusPropertyTable *property,
  	return TRUE;
  }
  
@@ -57,7 +57,7 @@ index 9b58e0c4e..021bd29ae 100644
  static gboolean get_appearance(const GDBusPropertyTable *property, void *data,
  							uint16_t *appearance)
  {
-@@ -3178,6 +3194,7 @@ static const GDBusMethodTable device_methods[] = {
+@@ -3675,6 +3691,7 @@ dev_property_prefer_bearer_exists(const GDBusPropertyTable *property,
  static const GDBusPropertyTable device_properties[] = {
  	{ "Address", "s", dev_property_get_address },
  	{ "AddressType", "s", property_get_address_type },
@@ -65,3 +65,5 @@ index 9b58e0c4e..021bd29ae 100644
  	{ "Name", "s", dev_property_get_name, NULL, dev_property_exists_name },
  	{ "Alias", "s", dev_property_get_alias, dev_property_set_alias },
  	{ "Class", "u", dev_property_get_class, NULL,
+-- 
+2.43.0

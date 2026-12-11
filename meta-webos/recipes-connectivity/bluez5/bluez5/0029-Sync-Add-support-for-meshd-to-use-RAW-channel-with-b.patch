@@ -41,15 +41,15 @@ Upstream-Status: Inappropriate [webos specific]
  4 files changed, 6 insertions(+), 3 deletions(-)
 
 diff --git a/mesh/bluetooth-mesh.service.in b/mesh/bluetooth-mesh.service.in
-index ee65ce4..8f8e082 100644
+index 73f3b8e..73d59c3 100644
 --- a/mesh/bluetooth-mesh.service.in
 +++ b/mesh/bluetooth-mesh.service.in
 @@ -5,7 +5,7 @@ ConditionPathIsDirectory=/sys/class/bluetooth
  [Service]
  Type=dbus
  BusName=org.bluez.mesh
--ExecStart=@pkglibexecdir@/bluetooth-meshd --nodetach --use_raw
-+ExecStart=@pkglibexecdir@/bluetooth-meshd --nodetach --u --io generic:hci0
+-ExecStart=@PKGLIBEXECDIR@/bluetooth-meshd --nodetach --use_raw
++ExecStart=@PKGLIBEXECDIR@/bluetooth-meshd --nodetach --u --io generic:hci0
  Capabilities=cap_net_admin,cap_net_bind_service
  NotifyAccess=main
  LimitNPROC=1
@@ -66,10 +66,10 @@ index ae51cbc..182189c 100644
  
  struct mesh_io_table {
 diff --git a/mesh/mesh-io-generic.c b/mesh/mesh-io-generic.c
-index ccb396a..844ee4b 100644
+index bee3da7..6d1c2e4 100644
 --- a/mesh/mesh-io-generic.c
 +++ b/mesh/mesh-io-generic.c
-@@ -431,7 +431,7 @@ static bool dev_init(struct mesh_io *io, void *opts, void *user_data)
+@@ -433,7 +433,7 @@ static bool dev_init(struct mesh_io *io, void *opts, void *user_data)
  
  	io->pvt = l_new(struct mesh_io_private, 1);
  	struct mesh_io_opts *io_opts;
@@ -79,10 +79,10 @@ index ccb396a..844ee4b 100644
  	io->pvt->use_raw = io_opts->use_raw;
  
 diff --git a/mesh/mesh-io.c b/mesh/mesh-io.c
-index b953bf4..70414b8 100644
+index cbc59c3..4697e9c 100644
 --- a/mesh/mesh-io.c
 +++ b/mesh/mesh-io.c
-@@ -158,7 +158,9 @@ struct mesh_io *mesh_io_new(enum mesh_io_type type, void *opts,
+@@ -161,7 +161,9 @@ struct mesh_io *mesh_io_new(enum mesh_io_type type, void *opts,
  	default_io = l_new(struct mesh_io, 1);
  	default_io->ready = cb;
  	default_io->user_data = user_data;
@@ -93,3 +93,5 @@ index b953bf4..70414b8 100644
  	default_io->rx_regs = l_queue_new();
  
  	if (type >= MESH_IO_TYPE_AUTO) {
+-- 
+2.43.0

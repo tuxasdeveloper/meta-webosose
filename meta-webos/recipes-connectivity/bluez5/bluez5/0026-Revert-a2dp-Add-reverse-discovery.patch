@@ -28,10 +28,10 @@ Upstream-Status: Pending
  1 file changed, 1 insertion(+), 13 deletions(-)
 
 diff --git a/profiles/audio/a2dp.c b/profiles/audio/a2dp.c
-index 5ce43946b..2bbf3aad0 100644
+index 29bf844..5a51042 100644
 --- a/profiles/audio/a2dp.c
 +++ b/profiles/audio/a2dp.c
-@@ -634,12 +634,6 @@ static gboolean endpoint_match_codec_ind(struct avdtp *session,
+@@ -805,12 +805,6 @@ static gboolean endpoint_match_codec_ind(struct avdtp *session,
  	return TRUE;
  }
  
@@ -44,7 +44,7 @@ index 5ce43946b..2bbf3aad0 100644
  static gboolean endpoint_setconf_ind(struct avdtp *session,
  						struct avdtp_local_sep *sep,
  						struct avdtp_stream *stream,
-@@ -695,14 +689,8 @@ static gboolean endpoint_setconf_ind(struct avdtp *session,
+@@ -869,14 +863,8 @@ static gboolean endpoint_setconf_ind(struct avdtp *session,
  						setup_ref(setup),
  						endpoint_setconf_cb,
  						a2dp_sep->user_data);
@@ -58,5 +58,7 @@ index 5ce43946b..2bbf3aad0 100644
  			return TRUE;
 -		}
  
- 		setup_unref(setup);
- 		setup->err = g_new(struct avdtp_error, 1);
+ 		setup_error_init(setup, AVDTP_MEDIA_CODEC,
+ 					AVDTP_UNSUPPORTED_CONFIGURATION);
+-- 
+2.43.0

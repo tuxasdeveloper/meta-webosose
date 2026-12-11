@@ -25,10 +25,10 @@ Upstream-Status: Inappropriate [webos specific]
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/Makefile.am b/Makefile.am
-index e7221bd61..41de3fa0d 100644
+index be09444..06bba0b 100644
 --- a/Makefile.am
 +++ b/Makefile.am
-@@ -802,7 +802,7 @@ ell/internal: Makefile
+@@ -872,7 +872,7 @@ ell/internal: Makefile
  		fi \
  	done > $@
  
@@ -37,3 +37,5 @@ index e7221bd61..41de3fa0d 100644
  	$(AM_V_at)echo -n > $@
  	$(AM_V_GEN)for f in $(ell_headers) ; do \
  		echo "#include <$$f>" >> $@ ; \
+-- 
+2.43.0

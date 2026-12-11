@@ -26,10 +26,10 @@ Upstream-Status: Pending
  1 file changed, 4 insertions(+)
 
 diff --git a/src/profile.c b/src/profile.c
-index ea188f36b..3be107768 100644
+index 65df0f7..120b1d2 100644
 --- a/src/profile.c
 +++ b/src/profile.c
-@@ -727,6 +727,8 @@ static GSList *custom_props = NULL;
+@@ -730,6 +730,8 @@ static GSList *custom_props = NULL;
  static GSList *profiles = NULL;
  static GSList *ext_profiles = NULL;
  
@@ -38,7 +38,7 @@ index ea188f36b..3be107768 100644
  void btd_profile_foreach(void (*func)(struct btd_profile *p, void *data),
  								void *data)
  {
-@@ -873,6 +875,8 @@ drop:
+@@ -906,6 +908,8 @@ drop:
  			btd_service_disconnecting_complete(conn->service, 0);
  	}
  
@@ -47,3 +47,5 @@ index ea188f36b..3be107768 100644
  	ext->conns = g_slist_remove(ext->conns, conn);
  	ext_io_destroy(conn);
  	return FALSE;
+-- 
+2.43.0

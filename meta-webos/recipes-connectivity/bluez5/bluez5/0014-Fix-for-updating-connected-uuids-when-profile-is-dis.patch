@@ -23,10 +23,10 @@ Upstream-Status: Inappropriate [webos specific]
  1 file changed, 4 insertions(+), 1 deletion(-)
 
 diff --git a/src/device.c b/src/device.c
-index 53628b290..7cd991748 100644
+index 073ce21..6d3f5b5 100644
 --- a/src/device.c
 +++ b/src/device.c
-@@ -2793,7 +2793,10 @@ static void device_profile_disconnected(struct btd_device *dev,
+@@ -3089,7 +3089,10 @@ static void device_profile_disconnected(struct btd_device *dev,
  	DBG("%s %s (%d)", profile->name, strerror(-err), -err);
  	if (!err) {
  		if (dev->connected_uuids)
@@ -38,3 +38,5 @@ index 53628b290..7cd991748 100644
  		g_dbus_emit_property_changed(dbus_conn, dev->path,
  						DEVICE_INTERFACE, "ConnectedUUIDS");
  	}
+-- 
+2.43.0

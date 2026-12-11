@@ -26,10 +26,10 @@ Upstream-Status: Pending
  1 file changed, 7 insertions(+), 2 deletions(-)
 
 diff --git a/src/advertising.c b/src/advertising.c
-index 2c9a5a443..efd795712 100644
+index 0cb37d4..980a109 100644
 --- a/src/advertising.c
 +++ b/src/advertising.c
-@@ -569,13 +569,18 @@ static bool parse_local_name(DBusMessageIter *iter,
+@@ -653,13 +653,18 @@ static bool parse_local_name(DBusMessageIter *iter,
  	if (dbus_message_iter_get_arg_type(iter) != DBUS_TYPE_STRING)
  		return false;
  
@@ -50,3 +50,5 @@ index 2c9a5a443..efd795712 100644
  	free(client->name);
  
  	/* Treat empty string the same as omitting since there is no point on
+-- 
+2.43.0
