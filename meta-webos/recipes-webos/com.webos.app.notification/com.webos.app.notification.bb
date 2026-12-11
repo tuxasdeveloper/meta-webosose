@@ -11,9 +11,11 @@ LIC_FILES_CHKSUM = " \
 
 WEBOS_VERSION = "0.1.0-17_843ac43ece5a0644799466ada5f4845993744124"
 SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
-    npmsw://${THISDIR}/${BPN}/npm-shrinkwrap.json \
 "
-S = "${WORKDIR}/git"
+
+# npm dependencies pinned with checksums from npm-shrinkwrap.json (npm/npmsw fetchers are disabled)
+require ${THISDIR}/${BPN}/npm-srcuri.inc
+S = "${UNPACKDIR}/git"
 PR = "r6"
 
 inherit npm

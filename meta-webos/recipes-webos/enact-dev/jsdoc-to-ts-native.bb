@@ -13,12 +13,14 @@ inherit native
 
 PR = "r0"
 
-S = "${WORKDIR}/git"
+S = "${UNPACKDIR}/git"
 
 SRC_URI = " \
     ${ENACTJS_GIT_REPO}/jsdoc-to-ts.git;name=jsdoc-to-ts${WEBOS_GIT_PROTOCOL};nobranch=1 \
-    npmsw://${THISDIR}/${BPN}/npm-shrinkwrap.json \
 "
+
+# npm dependencies pinned with checksums from npm-shrinkwrap.json (npm/npmsw fetchers are disabled)
+require ${THISDIR}/${BPN}/npm-srcuri.inc
 
 PV = "1.0.6"
 SRCREV = "f20070af2612e8bf434ea6aa38782d6f30118ccc"

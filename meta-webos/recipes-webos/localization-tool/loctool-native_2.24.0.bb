@@ -209,11 +209,12 @@ LIC_FILES_CHKSUM = "file://LICENSE.txt;md5=578915003022e6b28128e6696dddbb46 \
 PR = "r0"
 
 SRC_URI = " \
-    npm://registry.npmjs.org/;package=loctool;version=${PV} \
-    npmsw://${THISDIR}/${BPN}/npm-shrinkwrap.json \
 "
 
-S = "${WORKDIR}/npm"
+# npm dependencies pinned with checksums from npm-shrinkwrap.json (npm/npmsw fetchers are disabled)
+require ${THISDIR}/${BPN}/npm-srcuri.inc
+
+S = "${UNPACKDIR}/npm"
 
 inherit npm
 inherit native

@@ -15,14 +15,16 @@ inherit native
 # No need to bump PR when changing the values of PV and SRCREV (below)
 PR = "r0"
 
-S = "${WORKDIR}/git"
+S = "${UNPACKDIR}/git"
 
 RDEPENDS:${PN} += "jsdoc-to-ts-native"
 
 SRC_URI = " \
     ${ENACTJS_GIT_REPO}/cli.git;name=main${WEBOS_GIT_PROTOCOL};nobranch=1 \
-    npmsw://${THISDIR}/${BPN}/npm-shrinkwrap.json \
 "
+
+# npm dependencies pinned with checksums from npm-shrinkwrap.json (npm/npmsw fetchers are disabled)
+require ${THISDIR}/${BPN}/npm-srcuri.inc
 
 # PV is the version of the cli distribution, as tagged in the
 # enactjs/cli repository on GitHub. This version should correspond to the

@@ -223,11 +223,12 @@ PR = "r0"
 
 
 SRC_URI = " \
-    npm://registry.npmjs.org/;package=ilib-loctool-webos-qml;version=${PV} \
-    npmsw://${THISDIR}/${BPN}/npm-shrinkwrap.json \
 "
 
-S = "${WORKDIR}/npm"
+# npm dependencies pinned with checksums from npm-shrinkwrap.json (npm/npmsw fetchers are disabled)
+require ${THISDIR}/${BPN}/npm-srcuri.inc
+
+S = "${UNPACKDIR}/npm"
 
 RDEPENDS:${PN} = "loctool-native"
 DEPENDS = "ilib-loctool-webos-ts-resource-native"
