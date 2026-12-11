@@ -3,8 +3,11 @@
 EXTENDPRAUTO:append:rpi = "webosrpi12"
 
 VIRTUAL-RUNTIME_com.webos.service.cec ?= ""
-# CEC service functionality is supported only for webOS OSE rpi4-64
+# CEC service functionality is supported only for webOS OSE rpi4-64 and rpi5
 VIRTUAL-RUNTIME_com.webos.service.cec:raspberrypi4-64 = " \
+    com.webos.service.cec \
+"
+VIRTUAL-RUNTIME_com.webos.service.cec:raspberrypi5 = " \
     com.webos.service.cec \
 "
 

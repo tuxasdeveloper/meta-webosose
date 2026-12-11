@@ -12,7 +12,7 @@ LIC_FILES_CHKSUM = " \
 
 DEPENDS = "glib-2.0 libpbnjson luna-service2 pmloglib nyx-lib"
 
-COMPATIBLE_MACHINE = "^raspberrypi4-64$"
+COMPATIBLE_MACHINE = "^raspberrypi4-64$|^raspberrypi5$"
 
 WEBOS_VERSION = "1.0.0-8_16dd275185c088fad7c38f5b65e9d533f50b532b"
 PR = "r1"
