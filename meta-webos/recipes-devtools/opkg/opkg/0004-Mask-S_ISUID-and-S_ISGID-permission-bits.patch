@@ -12,10 +12,10 @@ Upstream-Status: Pending
  3 files changed, 11 insertions(+)
 
 diff --git a/libopkg/opkg_archive.c b/libopkg/opkg_archive.c
-index 7f71168..88d3bf6 100644
+index 33140ac..3f54676 100644
 --- a/libopkg/opkg_archive.c
 +++ b/libopkg/opkg_archive.c
-@@ -27,6 +27,7 @@
+@@ -28,6 +28,7 @@
  #include "opkg_conf.h"
  #include "opkg_message.h"
  #include "opkg_archive.h"
@@ -23,7 +23,7 @@ index 7f71168..88d3bf6 100644
  #include "file_util.h"
  #include "sprintf_alloc.h"
  #include "xfuncs.h"
-@@ -670,6 +671,14 @@ static int find_inner(struct archive *outer, const char *arname)
+@@ -674,6 +675,14 @@ static int find_inner(struct archive *outer, const char *arname)
          if (!entry)
              return -1;
  
@@ -39,10 +39,10 @@ index 7f71168..88d3bf6 100644
           * other prefixes.
           *
 diff --git a/libopkg/opkg_conf.h b/libopkg/opkg_conf.h
-index e5c8ae0..e2c5a2c 100644
+index 2173a55..5b53371 100644
 --- a/libopkg/opkg_conf.h
 +++ b/libopkg/opkg_conf.h
-@@ -125,6 +125,7 @@ typedef struct opkg_conf {
+@@ -126,6 +126,7 @@ typedef struct opkg_conf {
      int verbose_status_file;
      int compress_list_files;
      int short_description;
@@ -51,14 +51,16 @@ index e5c8ae0..e2c5a2c 100644
      /* ssl options: used only when opkg is configured with '--enable-curl',
       * otherwise always NULL or 0.
 diff --git a/src/opkg.c b/src/opkg.c
-index 4e0dddc..39c9225 100644
+index c56806a..3d23bdb 100644
 --- a/src/opkg.c
 +++ b/src/opkg.c
-@@ -156,6 +156,7 @@ static int args_parse(int argc, char *argv[])
+@@ -169,6 +169,7 @@ static int args_parse_stage1(int argc, char *argv[])
              break;
          case 'o':
              opkg_config->offline_root = xstrdup(optarg);
 +            opkg_config->webos_offline_root_flag = 1;
              break;
-         case 't':
-             opkg_config->tmp_dir = xstrdup(optarg);
+         case 'v':
+             solver_version = opkg_solver_version_alloc();
+-- 
+2.43.0

@@ -13,10 +13,10 @@ Upstream-Status: Pending
  4 files changed, 10 insertions(+)
 
 diff --git a/libopkg/opkg_archive.c b/libopkg/opkg_archive.c
-index 8dd902d..d50f3f0 100644
+index fb40db3..77e743e 100644
 --- a/libopkg/opkg_archive.c
 +++ b/libopkg/opkg_archive.c
-@@ -920,6 +920,9 @@ struct opkg_ar *ar_open_pkg_data_archive(const char *filename)
+@@ -922,6 +922,9 @@ struct opkg_ar *ar_open_pkg_data_archive(const char *filename)
      ar->extract_flags |= ARCHIVE_EXTRACT_FFLAGS | ARCHIVE_EXTRACT_XATTR;
  #endif
  
@@ -27,7 +27,7 @@ index 8dd902d..d50f3f0 100644
          ar->extract_flags &= ~ARCHIVE_EXTRACT_OWNER;
  
 diff --git a/libopkg/opkg_conf.c b/libopkg/opkg_conf.c
-index c2e1c2f..9363fef 100644
+index f1417e8..8c5e8af 100644
 --- a/libopkg/opkg_conf.c
 +++ b/libopkg/opkg_conf.c
 @@ -75,6 +75,7 @@ static opkg_option_t options[] = {
@@ -39,10 +39,10 @@ index c2e1c2f..9363fef 100644
      {"offline_root", OPKG_OPT_TYPE_STRING, &_conf.offline_root},
      {"overlay_root", OPKG_OPT_TYPE_STRING, &_conf.overlay_root},
 diff --git a/libopkg/opkg_conf.h b/libopkg/opkg_conf.h
-index d13d50b..e5c8ae0 100644
+index 907521c..2173a55 100644
 --- a/libopkg/opkg_conf.h
 +++ b/libopkg/opkg_conf.h
-@@ -107,6 +107,7 @@ typedef struct opkg_conf {
+@@ -108,6 +108,7 @@ typedef struct opkg_conf {
      char *gpg_trust_level;
      char *signature_type;
      int nodeps;             /* do not follow dependencies */
@@ -51,7 +51,7 @@ index d13d50b..e5c8ae0 100644
      char *offline_root;
      char *overlay_root;
 diff --git a/src/opkg.c b/src/opkg.c
-index 0c729ff..1f99e0c 100644
+index bfb9986..c56806a 100644
 --- a/src/opkg.c
 +++ b/src/opkg.c
 @@ -61,6 +61,7 @@ enum {
@@ -59,20 +59,20 @@ index 0c729ff..1f99e0c 100644
      ARGS_OPT_VOLATILE_CACHE,
      ARGS_OPT_COMBINE,
 +    ARGS_OPT_NO_INSTALL_INSECURE_SYMLINK,
+     ARGS_OPT_INSTALL_RECOMMENDS,
      ARGS_OPT_NO_INSTALL_RECOMMENDS,
      ARGS_OPT_CACHE_DIR,
-     ARGS_OPT_HOST_CACHE_DIR,
-@@ -108,6 +109,7 @@ static struct option long_options[] = {
+@@ -109,6 +110,7 @@ static struct option long_options[] = {
      {"noaction", 0, 0, ARGS_OPT_NOACTION},
      {"download-only", 0, 0, ARGS_OPT_DOWNLOAD_ONLY},
      {"nodeps", 0, 0, ARGS_OPT_NODEPS},
 +    {"no-install-insecure-symlink", 0, 0, ARGS_OPT_NO_INSTALL_INSECURE_SYMLINK},
+     {"install-recommends", 0, 0, ARGS_OPT_INSTALL_RECOMMENDS},
      {"no-install-recommends", 0, 0, ARGS_OPT_NO_INSTALL_RECOMMENDS},
      {"offline-root", 1, 0, 'o'},
-     {"add-arch", 1, 0, ARGS_OPT_ADD_ARCH},
-@@ -257,6 +259,9 @@ static int args_parse(int argc, char *argv[])
-         case ARGS_OPT_VOLATILE_CACHE:
-             opkg_config->volatile_cache = 1;
+@@ -322,6 +324,9 @@ static int args_parse_stage2(int argc, char *argv[])
+         case ARGS_OPT_INSTALL_RECOMMENDS:
+             opkg_config->no_install_recommends = 0;
              break;
 +        case ARGS_OPT_NO_INSTALL_INSECURE_SYMLINK:
 +            opkg_config->no_install_insecure_symlink = 1;
@@ -80,3 +80,5 @@ index 0c729ff..1f99e0c 100644
          case ARGS_OPT_NO_INSTALL_RECOMMENDS:
              opkg_config->no_install_recommends = 1;
              break;
+-- 
+2.43.0

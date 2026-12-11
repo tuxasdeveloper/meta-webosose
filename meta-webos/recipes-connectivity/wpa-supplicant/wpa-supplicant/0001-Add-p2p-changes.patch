@@ -55,10 +55,10 @@ Upstream-Status: Inappropriate [webos specific]
  28 files changed, 655 insertions(+), 71 deletions(-)
 
 diff --git a/src/ap/drv_callbacks.c b/src/ap/drv_callbacks.c
-index a50e6f2af..13737dcd8 100644
+index 8b49b53..687449a 100644
 --- a/src/ap/drv_callbacks.c
 +++ b/src/ap/drv_callbacks.c
-@@ -202,6 +202,17 @@ int hostapd_notif_assoc(struct hostapd_data *hapd, const u8 *addr,
+@@ -330,6 +330,17 @@ int hostapd_notif_assoc(struct hostapd_data *hapd, const u8 *addr,
  			   "STA did not include WPS/RSN/WPA IE in (Re)AssocReq");
  	}
  
@@ -77,10 +77,10 @@ index a50e6f2af..13737dcd8 100644
  	if (sta) {
  		ap_sta_no_session_timeout(hapd, sta);
 diff --git a/src/ap/hostapd.c b/src/ap/hostapd.c
-index 4b88641a2..b537fe9e7 100644
+index a05de03..0c8ce3b 100644
 --- a/src/ap/hostapd.c
 +++ b/src/ap/hostapd.c
-@@ -366,6 +366,12 @@ void hostapd_free_hapd_data(struct hostapd_data *hapd)
+@@ -464,6 +464,12 @@ void hostapd_free_hapd_data(struct hostapd_data *hapd)
  	hapd->p2p_beacon_ie = NULL;
  	wpabuf_free(hapd->p2p_probe_resp_ie);
  	hapd->p2p_probe_resp_ie = NULL;
@@ -93,7 +93,7 @@ index 4b88641a2..b537fe9e7 100644
  #endif /* CONFIG_P2P */
  
  	if (!hapd->started) {
-@@ -2376,6 +2382,11 @@ hostapd_alloc_bss_data(struct hostapd_iface *hapd_iface,
+@@ -2884,6 +2890,11 @@ hostapd_alloc_bss_data(struct hostapd_iface *hapd_iface,
  	if (conf)
  		hapd->driver = conf->driver;
  	hapd->ctrl_sock = -1;
@@ -105,10 +105,10 @@ index 4b88641a2..b537fe9e7 100644
  	dl_list_init(&hapd->ctrl_dst);
  	dl_list_init(&hapd->nr_db);
  	hapd->dhcp_sock = -1;
-@@ -3768,3 +3779,15 @@ void hostapd_ocv_check_csa_sa_query(void *eloop_ctx, void *timeout_ctx)
- 	}
+@@ -4949,3 +4960,15 @@ u16 hostapd_get_punct_bitmap(struct hostapd_data *hapd)
+ 
+ 	return punct_bitmap;
  }
- #endif /* CONFIG_OCV */
 +
 +#ifdef CONFIG_P2P
 +void clear_rejected_peer_timeout(void *eloop_ctx, void *timeout_ctx)
@@ -122,19 +122,10 @@ index 4b88641a2..b537fe9e7 100644
 +}
 +#endif /* CONFIG_P2P */
 diff --git a/src/ap/hostapd.h b/src/ap/hostapd.h
-index f3ca7529a..dc40c6a88 100644
+index dcf395c..7dd28bc 100644
 --- a/src/ap/hostapd.h
 +++ b/src/ap/hostapd.h
-@@ -273,7 +273,7 @@ struct hostapd_data {
- 	void *wps_event_cb_ctx;
- 
- 	void (*sta_authorized_cb)(void *ctx, const u8 *mac_addr,
--				  int authorized, const u8 *p2p_dev_addr);
-+				  int authorized, const u8 *p2p_dev_addr, const char *ip_addr);
- 	void *sta_authorized_cb_ctx;
- 
- 	void (*setup_complete_cb)(void *ctx);
-@@ -300,6 +300,8 @@ struct hostapd_data {
+@@ -331,6 +331,8 @@ struct hostapd_data {
  	struct wpabuf *p2p_beacon_ie;
  	struct wpabuf *p2p_probe_resp_ie;
  
@@ -143,101 +134,40 @@ index f3ca7529a..dc40c6a88 100644
  	/* Number of non-P2P association stations */
  	int num_sta_no_p2p;
  
-@@ -692,4 +694,8 @@ void fst_hostapd_fill_iface_obj(struct hostapd_data *hapd,
- 				struct fst_wpa_obj *iface_obj);
- #endif /* CONFIG_FST */
+@@ -849,4 +851,8 @@ static inline bool hostapd_mld_is_first_bss(struct hostapd_data *hapd)
+ 
+ u16 hostapd_get_punct_bitmap(struct hostapd_data *hapd);
  
 +#ifdef CONFIG_P2P
 +void clear_rejected_peer_timeout(void *eloop_ctx, void *timeout_ctx);
 +#endif /* CONFIG_P2P */
 +
  #endif /* HOSTAPD_H */
-diff --git a/src/ap/sta_info.c b/src/ap/sta_info.c
-index ccd1ed931..7402731a3 100644
---- a/src/ap/sta_info.c
-+++ b/src/ap/sta_info.c
-@@ -1268,6 +1268,8 @@ void ap_sta_set_authorized(struct hostapd_data *hapd, struct sta_info *sta,
- #ifdef CONFIG_P2P
- 	u8 addr[ETH_ALEN];
- 	u8 ip_addr_buf[4];
-+	char ip_info[100];
-+	int is_ip_addr = -1;
- #endif /* CONFIG_P2P */
- 
- 	if (!!authorized == !!(sta->flags & WLAN_STA_AUTHORIZED))
-@@ -1293,23 +1295,27 @@ void ap_sta_set_authorized(struct hostapd_data *hapd, struct sta_info *sta,
- #endif /* CONFIG_P2P */
- 		os_snprintf(buf, sizeof(buf), MACSTR, MAC2STR(sta->addr));
- 
--	if (hapd->sta_authorized_cb)
--		hapd->sta_authorized_cb(hapd->sta_authorized_cb_ctx,
--					sta->addr, authorized, dev_addr);
--
- 	if (authorized) {
- 		const char *keyid;
- 		char keyid_buf[100];
- 		char ip_addr[100];
- 
- 		keyid_buf[0] = '\0';
-+		ip_info[0] = '\0';
- 		ip_addr[0] = '\0';
- #ifdef CONFIG_P2P
- 		if (wpa_auth_get_ip_addr(sta->wpa_sm, ip_addr_buf) == 0) {
-+			is_ip_addr = 1;
-+
- 			os_snprintf(ip_addr, sizeof(ip_addr),
- 				    " ip_addr=%u.%u.%u.%u",
- 				    ip_addr_buf[0], ip_addr_buf[1],
- 				    ip_addr_buf[2], ip_addr_buf[3]);
-+
-+			os_snprintf(ip_info, sizeof(ip_info),
-+								"%u.%u.%u.%u",
-+								ip_addr_buf[0], ip_addr_buf[1],
-+								ip_addr_buf[2], ip_addr_buf[3]);
- 		}
- #endif /* CONFIG_P2P */
- 
-@@ -1336,6 +1342,15 @@ void ap_sta_set_authorized(struct hostapd_data *hapd, struct sta_info *sta,
- 					  AP_STA_DISCONNECTED "%s", buf);
- 	}
- 
-+	if (hapd->sta_authorized_cb) {
-+		if (is_ip_addr < 0)
-+			hapd->sta_authorized_cb(hapd->sta_authorized_cb_ctx,
-+								sta->addr, authorized, dev_addr, NULL);
-+		else
-+			hapd->sta_authorized_cb(hapd->sta_authorized_cb_ctx,
-+								sta->addr, authorized, dev_addr, ip_info);
-+	}
-+
- #ifdef CONFIG_FST
- 	if (hapd->iface->fst) {
- 		if (authorized)
 diff --git a/src/ap/wpa_auth.c b/src/ap/wpa_auth.c
-index 6d60f2629..824c3b195 100644
+index 504ecf1..4ba12f8 100644
 --- a/src/ap/wpa_auth.c
 +++ b/src/ap/wpa_auth.c
-@@ -729,6 +729,7 @@ void wpa_auth_sta_no_wpa(struct wpa_state_machine *sm)
+@@ -1025,6 +1025,7 @@ static void wpa_free_sta_sm(struct wpa_state_machine *sm)
+ 	int link_id;
+ #endif /* CONFIG_IEEE80211BE */
  
- static void wpa_free_sta_sm(struct wpa_state_machine *sm)
- {
 +#if 0
  #ifdef CONFIG_P2P
  	if (WPA_GET_BE32(sm->ip_addr)) {
- 		u32 start;
-@@ -743,6 +744,7 @@ static void wpa_free_sta_sm(struct wpa_state_machine *sm)
- 			       WPA_GET_BE32(sm->ip_addr) - start);
+ 		wpa_printf(MSG_DEBUG,
+@@ -1037,6 +1038,7 @@ static void wpa_free_sta_sm(struct wpa_state_machine *sm)
+ 		bitfield_clear(sm->wpa_auth->ip_pool, sm->ip_addr_bit);
  	}
  #endif /* CONFIG_P2P */
 +#endif
- 	if (sm->GUpdateStationKeys) {
- 		sm->group->GKeyDoneStations--;
- 		sm->GUpdateStationKeys = false;
+ 	if (sm->GUpdateStationKeys)
+ 		wpa_gkeydone_sta(sm);
+ #ifdef CONFIG_IEEE80211R_AP
 diff --git a/src/common/ieee802_11_defs.h b/src/common/ieee802_11_defs.h
-index 928b53500..6f1e824bc 100644
+index 0fe6310..4ff91db 100644
 --- a/src/common/ieee802_11_defs.h
 +++ b/src/common/ieee802_11_defs.h
-@@ -1715,6 +1715,7 @@ enum p2p_role_indication {
+@@ -1805,6 +1805,7 @@ enum p2p_role_indication {
  
  #define P2P_WILDCARD_SSID "DIRECT-"
  #define P2P_WILDCARD_SSID_LEN 7
@@ -246,10 +176,10 @@ index 928b53500..6f1e824bc 100644
  /* P2P action frames */
  enum p2p_act_frame_type {
 diff --git a/src/p2p/p2p.c b/src/p2p/p2p.c
-index 598a449c1..a045f4aa7 100644
+index 8e0fc35..80fb4c6 100644
 --- a/src/p2p/p2p.c
 +++ b/src/p2p/p2p.c
-@@ -1319,6 +1319,7 @@ void p2p_stop_find_for_freq(struct p2p_data *p2p, int freq)
+@@ -1335,6 +1335,7 @@ void p2p_stop_find_for_freq(struct p2p_data *p2p, int freq)
  	p2p->go_neg_peer = NULL;
  	p2p->sd_peer = NULL;
  	p2p->invite_peer = NULL;
@@ -257,18 +187,18 @@ index 598a449c1..a045f4aa7 100644
  	p2p_stop_listen_for_freq(p2p, freq);
  	p2p->send_action_in_progress = 0;
  }
-@@ -1326,6 +1327,10 @@ void p2p_stop_find_for_freq(struct p2p_data *p2p, int freq)
+@@ -1342,6 +1343,10 @@ void p2p_stop_find_for_freq(struct p2p_data *p2p, int freq)
  
  void p2p_stop_listen_for_freq(struct p2p_data *p2p, int freq)
  {
-+	if(!p2p) {
++	if (!p2p) {
 +		p2p_dbg(p2p, "p2p data is null");
 +		return;
 +	}
- 	if (freq > 0 &&
- 	    ((p2p->drv_in_listen == freq && p2p->in_listen) ||
- 	     p2p->pending_listen_freq == (unsigned int) freq)) {
-@@ -1646,15 +1651,26 @@ int p2p_connect(struct p2p_data *p2p, const u8 *peer_addr,
+ 	p2p_dbg(p2p,
+ 		"%s(freq=%d) pending_listen_freq=%d in_listen=%d drv_in_listen=%d",
+ 		__func__, freq, p2p->pending_listen_freq, p2p->in_listen,
+@@ -1675,15 +1680,26 @@ int p2p_connect(struct p2p_data *p2p, const u8 *peer_addr,
  	dev->go_neg_req_sent = 0;
  	dev->go_state = UNKNOWN_GO;
  	p2p_set_dev_persistent(dev, persistent_group);
@@ -297,7 +227,7 @@ index 598a449c1..a045f4aa7 100644
  
  	if (p2p->p2p_scan_running) {
  		p2p_dbg(p2p, "p2p_scan running - delay connect send");
-@@ -1746,6 +1762,11 @@ void p2p_add_dev_info(struct p2p_data *p2p, const u8 *addr,
+@@ -1775,6 +1791,11 @@ void p2p_add_dev_info(struct p2p_data *p2p, const u8 *addr,
  		}
  	}
  
@@ -309,7 +239,7 @@ index 598a449c1..a045f4aa7 100644
  	if (msg->wfd_subelems) {
  		wpabuf_free(dev->info.wfd_subelems);
  		dev->info.wfd_subelems = wpabuf_dup(msg->wfd_subelems);
-@@ -1780,9 +1801,12 @@ void p2p_build_ssid(struct p2p_data *p2p, u8 *ssid, size_t *ssid_len)
+@@ -1809,9 +1830,12 @@ void p2p_build_ssid(struct p2p_data *p2p, u8 *ssid, size_t *ssid_len)
  {
  	os_memcpy(ssid, P2P_WILDCARD_SSID, P2P_WILDCARD_SSID_LEN);
  	p2p_random((char *) &ssid[P2P_WILDCARD_SSID_LEN], 2);
@@ -324,7 +254,7 @@ index 598a449c1..a045f4aa7 100644
  }
  
  
-@@ -2985,7 +3009,8 @@ struct p2p_data * p2p_init(const struct p2p_config *cfg)
+@@ -3016,7 +3040,8 @@ struct p2p_data * p2p_init(const struct p2p_config *cfg)
  	p2p->dev_capab |= P2P_DEV_CAPAB_INVITATION_PROCEDURE;
  	if (cfg->concurrent_operations)
  		p2p->dev_capab |= P2P_DEV_CAPAB_CONCURRENT_OPER;
@@ -334,7 +264,7 @@ index 598a449c1..a045f4aa7 100644
  
  	dl_list_init(&p2p->devices);
  
-@@ -3259,6 +3284,9 @@ void p2p_continue_find(struct p2p_data *p2p)
+@@ -3290,6 +3315,9 @@ void p2p_continue_find(struct p2p_data *p2p)
  	struct p2p_device *dev;
  	int found, res;
  
@@ -344,8 +274,8 @@ index 598a449c1..a045f4aa7 100644
  	p2p_set_state(p2p, P2P_SEARCH);
  
  	/* Continue from the device following the last iteration */
-@@ -4622,10 +4650,8 @@ static void p2p_ext_listen_timeout(void *eloop_ctx, void *timeout_ctx)
- 				       p2p_ext_listen_timeout, p2p, NULL);
+@@ -4670,15 +4698,21 @@ static void p2p_ext_listen_timeout(void *eloop_ctx, void *timeout_ctx)
+ 		p2p_set_state(p2p, P2P_IDLE);
  	}
  
 -	if ((p2p->cfg->is_p2p_in_progress &&
@@ -357,8 +287,6 @@ index 598a449c1..a045f4aa7 100644
  		p2p_dbg(p2p, "Operation in progress - skip Extended Listen timeout (%s)",
  			p2p_state_txt(p2p->state));
  		return;
-@@ -4643,6 +4669,14 @@ static void p2p_ext_listen_timeout(void *eloop_ctx, void *timeout_ctx)
- 		p2p_set_state(p2p, P2P_IDLE);
  	}
  
 +	if (p2p->cfg->is_p2p_in_progress &&
@@ -372,7 +300,7 @@ index 598a449c1..a045f4aa7 100644
  	if (p2p->state != P2P_IDLE) {
  		p2p_dbg(p2p, "Skip Extended Listen timeout in active state (%s)", p2p_state_txt(p2p->state));
  		return;
-@@ -4670,13 +4704,13 @@ int p2p_ext_listen(struct p2p_data *p2p, unsigned int period,
+@@ -4706,13 +4740,13 @@ int p2p_ext_listen(struct p2p_data *p2p, unsigned int period,
  	eloop_cancel_timeout(p2p_ext_listen_timeout, p2p, NULL);
  
  	if (interval == 0) {
@@ -388,7 +316,7 @@ index 598a449c1..a045f4aa7 100644
  		period, interval);
  	p2p->ext_listen_period = period;
  	p2p->ext_listen_interval = interval;
-@@ -4781,6 +4815,7 @@ int p2p_set_listen_channel(struct p2p_data *p2p, u8 reg_class, u8 channel,
+@@ -4817,6 +4851,7 @@ int p2p_set_listen_channel(struct p2p_data *p2p, u8 reg_class, u8 channel,
  		reg_class, channel);
  
  	if (p2p->state == P2P_IDLE) {
@@ -397,10 +325,10 @@ index 598a449c1..a045f4aa7 100644
  		p2p->cfg->channel = channel;
  		p2p->cfg->channel_forced = forced;
 diff --git a/src/p2p/p2p.h b/src/p2p/p2p.h
-index f606fbb14..6b934bfd9 100644
+index 27bdac3..dcb48bb 100644
 --- a/src/p2p/p2p.h
 +++ b/src/p2p/p2p.h
-@@ -377,6 +377,11 @@ struct p2p_peer_info {
+@@ -379,6 +379,11 @@ struct p2p_peer_info {
  	 */
  	u8 group_capab;
  
@@ -413,10 +341,10 @@ index f606fbb14..6b934bfd9 100644
  	 * wps_sec_dev_type_list - WPS secondary device type list
  	 *
 diff --git a/src/p2p/p2p_build.c b/src/p2p/p2p_build.c
-index 4229d9b34..5f23caa2b 100644
+index e4f40fe..587288e 100644
 --- a/src/p2p/p2p_build.c
 +++ b/src/p2p/p2p_build.c
-@@ -223,10 +223,14 @@ void p2p_buf_add_device_info(struct wpabuf *buf, struct p2p_data *p2p,
+@@ -229,10 +229,14 @@ void p2p_buf_add_device_info(struct wpabuf *buf, struct p2p_data *p2p,
  			sizeof(p2p->cfg->pri_dev_type));
  
  	/* Number of Secondary Device Types */
@@ -433,7 +361,7 @@ index 4229d9b34..5f23caa2b 100644
  		wpabuf_put_data(buf, p2p->cfg->sec_dev_type[i],
  				WPS_DEV_TYPE_LEN);
  
-@@ -805,13 +809,20 @@ int p2p_build_wps_ie(struct p2p_data *p2p, struct wpabuf *buf, int pw_id,
+@@ -811,13 +815,20 @@ int p2p_build_wps_ie(struct p2p_data *p2p, struct wpabuf *buf, int pw_id,
  	if (wps_build_wfa_ext(buf, 0, NULL, 0, 0) < 0)
  		return -1;
  
@@ -455,10 +383,10 @@ index 4229d9b34..5f23caa2b 100644
  				WPS_DEV_TYPE_LEN *
  				p2p->cfg->num_sec_dev_types);
 diff --git a/src/p2p/p2p_go_neg.c b/src/p2p/p2p_go_neg.c
-index 1d53d52f1..a69b4f5e9 100644
+index 30901b3..b7f5499 100644
 --- a/src/p2p/p2p_go_neg.c
 +++ b/src/p2p/p2p_go_neg.c
-@@ -171,6 +171,18 @@ static struct wpabuf * p2p_build_go_neg_req(struct p2p_data *p2p,
+@@ -173,6 +173,18 @@ static struct wpabuf * p2p_build_go_neg_req(struct p2p_data *p2p,
  	p2p_buf_add_capability(buf, p2p->dev_capab &
  			       ~P2P_DEV_CAPAB_CLIENT_DISCOVERABILITY,
  			       group_capab);
@@ -477,7 +405,7 @@ index 1d53d52f1..a69b4f5e9 100644
  	p2p_buf_add_go_intent(buf, (p2p->go_intent << 1) | peer->tie_breaker);
  	p2p_buf_add_config_timeout(buf, p2p->go_timeout, p2p->client_timeout);
  	p2p_buf_add_listen_channel(buf, p2p->cfg->country, p2p->cfg->reg_class,
-@@ -463,6 +475,18 @@ void p2p_reselect_channel(struct p2p_data *p2p,
+@@ -500,6 +512,18 @@ void p2p_reselect_channel(struct p2p_data *p2p,
  		return;
  	}
  
@@ -496,7 +424,7 @@ index 1d53d52f1..a69b4f5e9 100644
  	/* Try a channel where we might be able to use VHT */
  	if (p2p_channel_select(intersection, op_classes_vht,
  			       &p2p->op_reg_class, &p2p->op_channel) == 0) {
-@@ -487,18 +511,6 @@ void p2p_reselect_channel(struct p2p_data *p2p,
+@@ -524,18 +548,6 @@ void p2p_reselect_channel(struct p2p_data *p2p,
  		return;
  	}
  
@@ -515,7 +443,7 @@ index 1d53d52f1..a69b4f5e9 100644
  	/*
  	 * Fall back to whatever is included in the channel intersection since
  	 * no better options seems to be available.
-@@ -840,14 +852,14 @@ void p2p_process_go_neg_req(struct p2p_data *p2p, const u8 *sa,
+@@ -898,14 +910,14 @@ void p2p_process_go_neg_req(struct p2p_data *p2p, const u8 *sa,
  	else if ((dev->flags & P2P_DEV_PROBE_REQ_ONLY) ||
  		  !(dev->flags & P2P_DEV_REPORTED))
  		p2p_add_dev_info(p2p, sa, dev, &msg);
@@ -533,7 +461,7 @@ index 1d53d52f1..a69b4f5e9 100644
  		p2p_add_dev_info(p2p, sa, dev, &msg);
  	}
 diff --git a/src/p2p/p2p_group.c b/src/p2p/p2p_group.c
-index aa18af6c1..4e4260125 100644
+index c036f92..3a71aa6 100644
 --- a/src/p2p/p2p_group.c
 +++ b/src/p2p/p2p_group.c
 @@ -349,6 +349,13 @@ static int wifi_display_add_dev_info_descr(struct wpabuf *buf,
@@ -572,10 +500,10 @@ index aa18af6c1..4e4260125 100644
  		return 1; /* Match with own device type */
  
 diff --git a/src/p2p/p2p_invitation.c b/src/p2p/p2p_invitation.c
-index ab0072219..8ac71026f 100644
+index 70a7f6f..2253f5c 100644
 --- a/src/p2p/p2p_invitation.c
 +++ b/src/p2p/p2p_invitation.c
-@@ -170,6 +170,43 @@ static struct wpabuf * p2p_build_invitation_resp(struct p2p_data *p2p,
+@@ -180,6 +180,43 @@ static struct wpabuf * p2p_build_invitation_resp(struct p2p_data *p2p,
  	return buf;
  }
  
@@ -619,7 +547,7 @@ index ab0072219..8ac71026f 100644
  
  void p2p_process_invitation_req(struct p2p_data *p2p, const u8 *sa,
  				const u8 *data, size_t len, int rx_freq)
-@@ -213,7 +250,15 @@ void p2p_process_invitation_req(struct p2p_data *p2p, const u8 *sa,
+@@ -223,7 +260,15 @@ void p2p_process_invitation_req(struct p2p_data *p2p, const u8 *sa,
  				MACSTR, MAC2STR(sa));
  			status = P2P_SC_FAIL_INFO_CURRENTLY_UNAVAILABLE;
  			goto fail;
@@ -635,7 +563,7 @@ index ab0072219..8ac71026f 100644
  	}
  
  	if (!msg.group_id || !msg.channel_list) {
-@@ -296,8 +341,7 @@ void p2p_process_invitation_req(struct p2p_data *p2p, const u8 *sa,
+@@ -306,8 +351,7 @@ void p2p_process_invitation_req(struct p2p_data *p2p, const u8 *sa,
  		p2p_dbg(p2p, "No forced channel from invitation processing - figure out best one to use");
  
  		/* Default to own configuration as a starting point */
@@ -646,10 +574,10 @@ index ab0072219..8ac71026f 100644
  			p2p->op_reg_class, p2p->op_channel);
  
 diff --git a/src/p2p/p2p_pd.c b/src/p2p/p2p_pd.c
-index 338b47e4e..f7a84f344 100644
+index 542521e..0fd6655 100644
 --- a/src/p2p/p2p_pd.c
 +++ b/src/p2p/p2p_pd.c
-@@ -602,6 +602,13 @@ void p2p_process_prov_disc_req(struct p2p_data *p2p, const u8 *sa,
+@@ -614,6 +614,13 @@ void p2p_process_prov_disc_req(struct p2p_data *p2p, const u8 *sa,
  				MACSTR, MAC2STR(sa));
  			goto out;
  		}
@@ -664,7 +592,7 @@ index 338b47e4e..f7a84f344 100644
  		wpabuf_free(dev->info.wfd_subelems);
  		dev->info.wfd_subelems = wpabuf_dup(msg.wfd_subelems);
 diff --git a/src/wps/wps_attr_build.c b/src/wps/wps_attr_build.c
-index f37225676..6459f20fc 100644
+index f372256..6459f20 100644
 --- a/src/wps/wps_attr_build.c
 +++ b/src/wps/wps_attr_build.c
 @@ -9,6 +9,11 @@
@@ -798,7 +726,7 @@ index f37225676..6459f20fc 100644
  int wps_build_wfa_ext(struct wpabuf *msg, int req_to_enroll,
  		      const u8 *auth_macs, size_t auth_macs_count,
 diff --git a/src/wps/wps_defs.h b/src/wps/wps_defs.h
-index ddaeda56d..39f8f11a1 100644
+index ddaeda5..39f8f11 100644
 --- a/src/wps/wps_defs.h
 +++ b/src/wps/wps_defs.h
 @@ -144,6 +144,7 @@ enum wps_attribute {
@@ -826,10 +754,10 @@ index ddaeda56d..39f8f11a1 100644
  
  /* Device Password ID */
 diff --git a/src/wps/wps_i.h b/src/wps/wps_i.h
-index 2cf22d4b7..423f5774e 100644
+index 5486e2a..ac53569 100644
 --- a/src/wps/wps_i.h
 +++ b/src/wps/wps_i.h
-@@ -167,6 +167,7 @@ int wps_build_version(struct wpabuf *msg);
+@@ -168,6 +168,7 @@ int wps_build_version(struct wpabuf *msg);
  int wps_build_wfa_ext(struct wpabuf *msg, int req_to_enroll,
  		      const u8 *auth_macs, size_t auth_macs_count,
  		      u8 multi_ap_subelem);
@@ -837,24 +765,8 @@ index 2cf22d4b7..423f5774e 100644
  int wps_build_msg_type(struct wpabuf *msg, enum wps_msg_type msg_type);
  int wps_build_enrollee_nonce(struct wps_data *wps, struct wpabuf *msg);
  int wps_build_registrar_nonce(struct wps_data *wps, struct wpabuf *msg);
-diff --git a/wpa_supplicant/ap.c b/wpa_supplicant/ap.c
-index 6a0a69e68..ba4983b55 100644
---- a/wpa_supplicant/ap.c
-+++ b/wpa_supplicant/ap.c
-@@ -832,9 +832,9 @@ static void ap_wps_event_cb(void *ctx, enum wps_event event,
- 
- 
- static void ap_sta_authorized_cb(void *ctx, const u8 *mac_addr,
--				 int authorized, const u8 *p2p_dev_addr)
-+				 int authorized, const u8 *p2p_dev_addr, const char *ip_addr)
- {
--	wpas_notify_sta_authorized(ctx, mac_addr, authorized, p2p_dev_addr);
-+	wpas_notify_sta_authorized(ctx, mac_addr, authorized, p2p_dev_addr, ip_addr);
- }
- 
- 
 diff --git a/wpa_supplicant/dbus/dbus_new.c b/wpa_supplicant/dbus/dbus_new.c
-index 9279ae4d5..c770128cd 100644
+index 76e42ff..9650164 100644
 --- a/wpa_supplicant/dbus/dbus_new.c
 +++ b/wpa_supplicant/dbus/dbus_new.c
 @@ -27,6 +27,8 @@
@@ -866,7 +778,7 @@ index 9279ae4d5..c770128cd 100644
  #ifdef CONFIG_AP /* until needed by something else */
  
  /*
-@@ -1564,10 +1566,12 @@ static void peer_groups_changed(struct wpa_supplicant *wpa_s)
+@@ -1621,10 +1623,12 @@ static void peer_groups_changed(struct wpa_supplicant *wpa_s)
   * @persistent: 0 - non persistent group, 1 - persistent group
   * @ip: When group role is client, it contains local IP address, netmask, and
   *	GO's IP address, if assigned; otherwise, NULL
@@ -880,18 +792,18 @@ index 9279ae4d5..c770128cd 100644
  {
  	DBusMessage *msg;
  	DBusMessageIter iter, dict_iter;
-@@ -1607,6 +1611,10 @@ void wpas_dbus_signal_p2p_group_started(struct wpa_supplicant *wpa_s,
- 	    !wpa_dbus_dict_append_string(&dict_iter, "role",
+@@ -1665,6 +1669,10 @@ void wpas_dbus_signal_p2p_group_started(struct wpa_supplicant *wpa_s,
  					 client ? "client" : "GO") ||
- 	    !wpa_dbus_dict_append_bool(&dict_iter, "persistent", persistent) ||
+ 	    !wpa_dbus_dict_append_bool(&dict_iter, "persistent",
+ 				       !!persistent) ||
 +	    (go_dev_addr &&
 +	     !wpa_dbus_dict_append_byte_array(&dict_iter, "go_dev_addr",
 +					      (const char *) go_dev_addr, ETH_ALEN)) ||
-+		!wpa_dbus_dict_append_uint32(&dict_iter, "freq", freq) ||
++	    !wpa_dbus_dict_append_uint32(&dict_iter, "freq", freq) ||
  	    !wpa_dbus_dict_append_object_path(&dict_iter, "group_object",
  					      wpa_s->dbus_groupobj_path) ||
  	    (ip &&
-@@ -1798,13 +1806,14 @@ void wpas_dbus_signal_p2p_invitation_result(struct wpa_supplicant *wpa_s,
+@@ -1856,13 +1864,14 @@ void wpas_dbus_signal_p2p_invitation_result(struct wpa_supplicant *wpa_s,
   * @peer_addr: P2P Device Address of the peer joining the group
   */
  void wpas_dbus_signal_p2p_peer_joined(struct wpa_supplicant *wpa_s,
@@ -907,7 +819,7 @@ index 9279ae4d5..c770128cd 100644
  
  	iface = wpa_s->global->dbus;
  
-@@ -1826,6 +1835,9 @@ void wpas_dbus_signal_p2p_peer_joined(struct wpa_supplicant *wpa_s,
+@@ -1884,6 +1893,9 @@ void wpas_dbus_signal_p2p_peer_joined(struct wpa_supplicant *wpa_s,
  			COMPACT_MACSTR,
  			parent->dbus_new_path, MAC2STR(peer_addr));
  
@@ -917,7 +829,7 @@ index 9279ae4d5..c770128cd 100644
  	msg = dbus_message_new_signal(wpa_s->dbus_groupobj_path,
  				      WPAS_DBUS_NEW_IFACE_P2P_GROUP,
  				      "PeerJoined");
-@@ -1834,9 +1846,78 @@ void wpas_dbus_signal_p2p_peer_joined(struct wpa_supplicant *wpa_s,
+@@ -1892,9 +1904,78 @@ void wpas_dbus_signal_p2p_peer_joined(struct wpa_supplicant *wpa_s,
  
  	dbus_message_iter_init_append(msg, &iter);
  	path = peer_obj_path;
@@ -996,7 +908,7 @@ index 9279ae4d5..c770128cd 100644
  	} else {
  		dbus_connection_send(iface->con, msg, NULL);
  		wpas_dbus_signal_peer_groups_changed(parent, peer_addr);
-@@ -1855,13 +1936,14 @@ void wpas_dbus_signal_p2p_peer_joined(struct wpa_supplicant *wpa_s,
+@@ -1913,13 +1994,14 @@ void wpas_dbus_signal_p2p_peer_joined(struct wpa_supplicant *wpa_s,
   * @peer_addr: P2P Device Address of the peer joining the group
   */
  void wpas_dbus_signal_p2p_peer_disconnected(struct wpa_supplicant *wpa_s,
@@ -1012,7 +924,7 @@ index 9279ae4d5..c770128cd 100644
  
  	iface = wpa_s->global->dbus;
  
-@@ -1883,6 +1965,9 @@ void wpas_dbus_signal_p2p_peer_disconnected(struct wpa_supplicant *wpa_s,
+@@ -1941,6 +2023,9 @@ void wpas_dbus_signal_p2p_peer_disconnected(struct wpa_supplicant *wpa_s,
  			COMPACT_MACSTR,
  			parent->dbus_new_path, MAC2STR(peer_addr));
  
@@ -1022,7 +934,7 @@ index 9279ae4d5..c770128cd 100644
  	msg = dbus_message_new_signal(wpa_s->dbus_groupobj_path,
  				      WPAS_DBUS_NEW_IFACE_P2P_GROUP,
  				      "PeerDisconnected");
-@@ -1891,10 +1976,13 @@ void wpas_dbus_signal_p2p_peer_disconnected(struct wpa_supplicant *wpa_s,
+@@ -1949,10 +2034,13 @@ void wpas_dbus_signal_p2p_peer_disconnected(struct wpa_supplicant *wpa_s,
  
  	dbus_message_iter_init_append(msg, &iter);
  	path = peer_obj_path;
@@ -1036,7 +948,7 @@ index 9279ae4d5..c770128cd 100644
  	} else {
  		dbus_connection_send(iface->con, msg, NULL);
  		wpas_dbus_signal_peer_groups_changed(parent, peer_addr);
-@@ -2198,6 +2286,9 @@ void wpas_dbus_signal_p2p_group_formation_failure(struct wpa_supplicant *wpa_s,
+@@ -2256,6 +2344,9 @@ void wpas_dbus_signal_p2p_group_formation_failure(struct wpa_supplicant *wpa_s,
  	if (wpa_s->p2p_mgmt)
  		wpa_s = wpa_s->parent;
  
@@ -1046,7 +958,7 @@ index 9279ae4d5..c770128cd 100644
  	msg = dbus_message_new_signal(wpa_s->dbus_new_path,
  				      WPAS_DBUS_NEW_IFACE_P2PDEVICE,
  				      "GroupFormationFailure");
-@@ -2222,12 +2313,13 @@ void wpas_dbus_signal_p2p_group_formation_failure(struct wpa_supplicant *wpa_s,
+@@ -2280,12 +2371,13 @@ void wpas_dbus_signal_p2p_group_formation_failure(struct wpa_supplicant *wpa_s,
   * @bssid: P2P Group BSSID or %NULL if not received
   * @id: Persistent group id or %0 if not persistent group
   * @op_freq: Operating frequency for the group
@@ -1061,7 +973,7 @@ index 9279ae4d5..c770128cd 100644
  {
  	DBusMessage *msg;
  	DBusMessageIter iter, dict_iter;
-@@ -2242,6 +2334,9 @@ void wpas_dbus_signal_p2p_invitation_received(struct wpa_supplicant *wpa_s,
+@@ -2300,6 +2392,9 @@ void wpas_dbus_signal_p2p_invitation_received(struct wpa_supplicant *wpa_s,
  	if (wpa_s->p2p_mgmt)
  		wpa_s = wpa_s->parent;
  
@@ -1071,7 +983,7 @@ index 9279ae4d5..c770128cd 100644
  	msg = dbus_message_new_signal(wpa_s->dbus_new_path,
  				      WPAS_DBUS_NEW_IFACE_P2PDEVICE,
  				      "InvitationReceived");
-@@ -2250,6 +2345,7 @@ void wpas_dbus_signal_p2p_invitation_received(struct wpa_supplicant *wpa_s,
+@@ -2308,6 +2403,7 @@ void wpas_dbus_signal_p2p_invitation_received(struct wpa_supplicant *wpa_s,
  
  	dbus_message_iter_init_append(msg, &iter);
  	if (!wpa_dbus_dict_open_write(&iter, &dict_iter) ||
@@ -1079,7 +991,7 @@ index 9279ae4d5..c770128cd 100644
  	    (sa &&
  	     !wpa_dbus_dict_append_byte_array(&dict_iter, "sa",
  					      (const char *) sa, ETH_ALEN)) ||
-@@ -3851,6 +3947,10 @@ static const struct wpa_dbus_property_desc wpas_dbus_interface_properties[] = {
+@@ -3930,6 +4026,10 @@ static const struct wpa_dbus_property_desc wpas_dbus_interface_properties[] = {
  	  wpas_dbus_setter_p2p_device_config,
  	  NULL
  	},
@@ -1090,7 +1002,7 @@ index 9279ae4d5..c770128cd 100644
  	{ "Peers", WPAS_DBUS_NEW_IFACE_P2PDEVICE, "ao",
  	  wpas_dbus_getter_p2p_peers,
  	  NULL,
-@@ -4521,6 +4621,11 @@ static const struct wpa_dbus_property_desc wpas_dbus_p2p_peer_properties[] = {
+@@ -4625,6 +4725,11 @@ static const struct wpa_dbus_property_desc wpas_dbus_p2p_peer_properties[] = {
  	  NULL,
  	  NULL
  	},
@@ -1102,7 +1014,7 @@ index 9279ae4d5..c770128cd 100644
  	{ NULL, NULL, NULL, NULL, NULL, NULL }
  };
  
-@@ -4843,12 +4948,22 @@ static const struct wpa_dbus_signal_desc wpas_dbus_p2p_group_signals[] = {
+@@ -4947,12 +5052,22 @@ static const struct wpa_dbus_signal_desc wpas_dbus_p2p_group_signals[] = {
  	{ "PeerJoined", WPAS_DBUS_NEW_IFACE_P2P_GROUP,
  	  {
  		  { "peer", "o", ARG_OUT },
@@ -1126,10 +1038,10 @@ index 9279ae4d5..c770128cd 100644
  	  }
  	},
 diff --git a/wpa_supplicant/dbus/dbus_new.h b/wpa_supplicant/dbus/dbus_new.h
-index 26bdcb548..b504c1be2 100644
+index 952bb42..fff44e8 100644
 --- a/wpa_supplicant/dbus/dbus_new.h
 +++ b/wpa_supplicant/dbus/dbus_new.h
-@@ -213,7 +213,7 @@ void wpas_dbus_signal_p2p_go_neg_req(struct wpa_supplicant *wpa_s,
+@@ -216,7 +216,7 @@ void wpas_dbus_signal_p2p_go_neg_req(struct wpa_supplicant *wpa_s,
  				     u8 go_intent);
  void wpas_dbus_signal_p2p_group_started(struct wpa_supplicant *wpa_s,
  					int client, int persistent,
@@ -1138,7 +1050,7 @@ index 26bdcb548..b504c1be2 100644
  void wpas_dbus_signal_p2p_group_formation_failure(struct wpa_supplicant *wpa_s,
  						  const char *reason);
  void wpas_dbus_register_p2p_group(struct wpa_supplicant *wpa_s,
-@@ -229,7 +229,7 @@ int wpas_dbus_unregister_persistent_group(struct wpa_supplicant *wpa_s,
+@@ -232,7 +232,7 @@ int wpas_dbus_unregister_persistent_group(struct wpa_supplicant *wpa_s,
  void wpas_dbus_signal_p2p_invitation_result(struct wpa_supplicant *wpa_s,
  					    int status, const u8 *bssid);
  void wpas_dbus_signal_p2p_peer_disconnected(struct wpa_supplicant *wpa_s,
@@ -1147,7 +1059,7 @@ index 26bdcb548..b504c1be2 100644
  void wpas_dbus_signal_p2p_sd_request(struct wpa_supplicant *wpa_s,
  				     int freq, const u8 *sa, u8 dialog_token,
  				     u16 update_indic, const u8 *tlvs,
-@@ -238,7 +238,7 @@ void wpas_dbus_signal_p2p_sd_response(struct wpa_supplicant *wpa_s,
+@@ -241,7 +241,7 @@ void wpas_dbus_signal_p2p_sd_response(struct wpa_supplicant *wpa_s,
  				      const u8 *sa, u16 update_indic,
  				      const u8 *tlvs, size_t tlvs_len);
  void wpas_dbus_signal_p2p_peer_joined(struct wpa_supplicant *wpa_s,
@@ -1156,7 +1068,7 @@ index 26bdcb548..b504c1be2 100644
  void wpas_dbus_signal_p2p_wps_failed(struct wpa_supplicant *wpa_s,
  				     struct wps_event_fail *fail);
  void wpas_dbus_signal_certification(struct wpa_supplicant *wpa_s,
-@@ -259,7 +259,7 @@ void wpas_dbus_signal_sta_deauthorized(struct wpa_supplicant *wpa_s,
+@@ -263,7 +263,7 @@ void wpas_dbus_signal_sta_deauthorized(struct wpa_supplicant *wpa_s,
  void wpas_dbus_signal_p2p_invitation_received(struct wpa_supplicant *wpa_s,
  					      const u8 *sa, const u8 *dev_addr,
  					      const u8 *bssid, int id,
@@ -1165,7 +1077,7 @@ index 26bdcb548..b504c1be2 100644
  void wpas_dbus_signal_mesh_group_started(struct wpa_supplicant *wpa_s,
  					 struct wpa_ssid *ssid);
  void wpas_dbus_signal_mesh_group_removed(struct wpa_supplicant *wpa_s,
-@@ -452,7 +452,7 @@ static inline void wpas_dbus_signal_p2p_go_neg_req(struct wpa_supplicant *wpa_s,
+@@ -460,7 +460,7 @@ static inline void wpas_dbus_signal_p2p_go_neg_req(struct wpa_supplicant *wpa_s,
  static inline void
  wpas_dbus_signal_p2p_group_started(struct wpa_supplicant *wpa_s,
  				   int client, int persistent,
@@ -1174,7 +1086,7 @@ index 26bdcb548..b504c1be2 100644
  {
  }
  
-@@ -526,7 +526,13 @@ wpas_dbus_unregister_p2p_groupmember(struct wpa_supplicant *wpa_s,
+@@ -534,7 +534,13 @@ wpas_dbus_unregister_p2p_groupmember(struct wpa_supplicant *wpa_s,
  
  static inline void
  wpas_dbus_signal_p2p_peer_joined(struct wpa_supplicant *wpa_s,
@@ -1189,7 +1101,7 @@ index 26bdcb548..b504c1be2 100644
  {
  }
  
-@@ -549,7 +555,7 @@ wpas_dbus_signal_peer_device_lost(struct wpa_supplicant *wpa_s,
+@@ -557,7 +563,7 @@ wpas_dbus_signal_peer_device_lost(struct wpa_supplicant *wpa_s,
  
  static inline void
  wpas_dbus_signal_p2p_peer_disconnected(struct wpa_supplicant *wpa_s,
@@ -1199,10 +1111,10 @@ index 26bdcb548..b504c1be2 100644
  }
  
 diff --git a/wpa_supplicant/dbus/dbus_new_handlers.c b/wpa_supplicant/dbus/dbus_new_handlers.c
-index 959a68b4c..6a1a81591 100644
+index db12131..c0e47e3 100644
 --- a/wpa_supplicant/dbus/dbus_new_handlers.c
 +++ b/wpa_supplicant/dbus/dbus_new_handlers.c
-@@ -3481,6 +3481,56 @@ dbus_bool_t wpas_dbus_getter_disconnect_reason(
+@@ -3749,6 +3749,56 @@ dbus_bool_t wpas_dbus_getter_disconnect_reason(
  						&reason, error);
  }
  
@@ -1259,7 +1171,7 @@ index 959a68b4c..6a1a81591 100644
  
  /**
   * wpas_dbus_getter_auth_status_code - Get most recent auth status code
-@@ -5507,6 +5557,12 @@ dbus_bool_t wpas_dbus_getter_network_properties(
+@@ -6018,6 +6068,12 @@ dbus_bool_t wpas_dbus_getter_network_properties(
  
  	iterator = props;
  	while (*iterator) {
@@ -1273,10 +1185,10 @@ index 959a68b4c..6a1a81591 100644
  						 *(iterator + 1))) {
  			dbus_set_error_const(error, DBUS_ERROR_NO_MEMORY,
 diff --git a/wpa_supplicant/dbus/dbus_new_handlers.h b/wpa_supplicant/dbus/dbus_new_handlers.h
-index a421083f7..fc15ed81b 100644
+index acd6af7..dd047f5 100644
 --- a/wpa_supplicant/dbus/dbus_new_handlers.h
 +++ b/wpa_supplicant/dbus/dbus_new_handlers.h
-@@ -168,6 +168,7 @@ DECLARE_ACCESSOR(wpas_dbus_getter_disconnect_reason);
+@@ -171,6 +171,7 @@ DECLARE_ACCESSOR(wpas_dbus_getter_disconnect_reason);
  DECLARE_ACCESSOR(wpas_dbus_getter_disassociate_reason);
  DECLARE_ACCESSOR(wpas_dbus_getter_auth_status_code);
  DECLARE_ACCESSOR(wpas_dbus_getter_assoc_status_code);
@@ -1285,10 +1197,10 @@ index a421083f7..fc15ed81b 100644
  DECLARE_ACCESSOR(wpas_dbus_getter_roam_complete);
  DECLARE_ACCESSOR(wpas_dbus_getter_session_length);
 diff --git a/wpa_supplicant/dbus/dbus_new_handlers_p2p.c b/wpa_supplicant/dbus/dbus_new_handlers_p2p.c
-index de79178f4..75e9832c5 100644
+index 418a8fd..9238423 100644
 --- a/wpa_supplicant/dbus/dbus_new_handlers_p2p.c
 +++ b/wpa_supplicant/dbus/dbus_new_handlers_p2p.c
-@@ -1219,6 +1219,34 @@ dbus_bool_t wpas_dbus_setter_p2p_device_config(
+@@ -1271,6 +1271,34 @@ dbus_bool_t wpas_dbus_setter_p2p_device_config(
  }
  
  
@@ -1323,7 +1235,7 @@ index de79178f4..75e9832c5 100644
  dbus_bool_t wpas_dbus_getter_p2p_peers(
  	const struct wpa_dbus_property_desc *property_desc,
  	DBusMessageIter *iter, DBusError *error, void *user_data)
-@@ -1902,8 +1930,10 @@ static int match_group_where_peer_is_client(struct p2p_group *group,
+@@ -1954,8 +1982,10 @@ static int match_group_where_peer_is_client(struct p2p_group *group,
  		goto out_of_memory;
  
  	data->paths = paths;
@@ -1337,7 +1249,7 @@ index de79178f4..75e9832c5 100644
  	return 1;
  
 diff --git a/wpa_supplicant/dbus/dbus_new_handlers_p2p.h b/wpa_supplicant/dbus/dbus_new_handlers_p2p.h
-index b3c45c110..4cb7013c6 100644
+index b3c45c1..4cb7013 100644
 --- a/wpa_supplicant/dbus/dbus_new_handlers_p2p.h
 +++ b/wpa_supplicant/dbus/dbus_new_handlers_p2p.h
 @@ -91,6 +91,8 @@ DBusMessage *wpas_dbus_handler_p2p_serv_disc_external(
@@ -1350,10 +1262,10 @@ index b3c45c110..4cb7013c6 100644
  DECLARE_ACCESSOR(wpas_dbus_getter_p2p_role);
  DECLARE_ACCESSOR(wpas_dbus_getter_p2p_group);
 diff --git a/wpa_supplicant/notify.c b/wpa_supplicant/notify.c
-index 821c916c1..8c1e782a8 100644
+index e967dc8..228f117 100644
 --- a/wpa_supplicant/notify.c
 +++ b/wpa_supplicant/notify.c
-@@ -616,6 +616,9 @@ void wpas_notify_p2p_device_found(struct wpa_supplicant *wpa_s,
+@@ -657,6 +657,9 @@ void wpas_notify_p2p_device_found(struct wpa_supplicant *wpa_s,
  		wpas_dbus_register_peer(wpa_s, dev_addr);
  	}
  
@@ -1363,7 +1275,7 @@ index 821c916c1..8c1e782a8 100644
  	/* Notify a new peer has been detected*/
  	wpas_dbus_signal_peer_device_found(wpa_s, dev_addr);
  }
-@@ -708,12 +711,13 @@ void wpas_notify_p2p_provision_discovery(struct wpa_supplicant *wpa_s,
+@@ -749,12 +752,13 @@ void wpas_notify_p2p_provision_discovery(struct wpa_supplicant *wpa_s,
  
  void wpas_notify_p2p_group_started(struct wpa_supplicant *wpa_s,
  				   struct wpa_ssid *ssid, int persistent,
@@ -1379,7 +1291,7 @@ index 821c916c1..8c1e782a8 100644
  }
  
  
-@@ -734,11 +738,11 @@ void wpas_notify_p2p_wps_failed(struct wpa_supplicant *wpa_s,
+@@ -775,11 +779,11 @@ void wpas_notify_p2p_wps_failed(struct wpa_supplicant *wpa_s,
  
  void wpas_notify_p2p_invitation_received(struct wpa_supplicant *wpa_s,
  					 const u8 *sa, const u8 *go_dev_addr,
@@ -1393,35 +1305,27 @@ index 821c916c1..8c1e782a8 100644
  }
  
  #endif /* CONFIG_P2P */
-@@ -746,8 +750,11 @@ void wpas_notify_p2p_invitation_received(struct wpa_supplicant *wpa_s,
- 
- static void wpas_notify_ap_sta_authorized(struct wpa_supplicant *wpa_s,
- 					  const u8 *sta,
--					  const u8 *p2p_dev_addr)
-+					  const u8 *p2p_dev_addr, const char *ip_addr)
- {
-+//	if (!p2p_dev_addr)
-+//		wpas_dbus_signal_ap_authorized(wpa_s);
-+
- #ifdef CONFIG_P2P
- 	wpas_p2p_notify_ap_sta_authorized(wpa_s, p2p_dev_addr);
- 
-@@ -755,8 +762,12 @@ static void wpas_notify_ap_sta_authorized(struct wpa_supplicant *wpa_s,
+@@ -796,8 +800,17 @@ static void wpas_notify_ap_sta_authorized(struct wpa_supplicant *wpa_s,
  	 * Create 'peer-joined' signal on group object -- will also
  	 * check P2P itself.
  	 */
 -	if (p2p_dev_addr)
 -		wpas_dbus_signal_p2p_peer_joined(wpa_s, p2p_dev_addr);
 +	if (p2p_dev_addr) {
-+		if (ip_addr == NULL)
++		if (ip == NULL) {
 +			wpas_dbus_signal_p2p_peer_joined(wpa_s, sta, p2p_dev_addr);
-+		else
++		} else {
++			char ip_addr[16];
++
++			os_snprintf(ip_addr, sizeof(ip_addr), "%u.%u.%u.%u",
++				    ip[0], ip[1], ip[2], ip[3]);
 +			wpas_dbus_signal_p2p_peer_joined_with_ip(wpa_s, sta, ip_addr, p2p_dev_addr);
++		}
 +	}
  #endif /* CONFIG_P2P */
  
  	/* Register the station */
-@@ -776,8 +787,8 @@ static void wpas_notify_ap_sta_deauthorized(struct wpa_supplicant *wpa_s,
+@@ -817,8 +830,8 @@ static void wpas_notify_ap_sta_deauthorized(struct wpa_supplicant *wpa_s,
  	 * Create 'peer-disconnected' signal on group object if this
  	 * is a P2P group.
  	 */
@@ -1432,20 +1336,7 @@ index 821c916c1..8c1e782a8 100644
  #endif /* CONFIG_P2P */
  
  	/* Notify listeners a station has been deauthorized */
-@@ -790,10 +801,10 @@ static void wpas_notify_ap_sta_deauthorized(struct wpa_supplicant *wpa_s,
- 
- void wpas_notify_sta_authorized(struct wpa_supplicant *wpa_s,
- 				const u8 *mac_addr, int authorized,
--				const u8 *p2p_dev_addr)
-+				const u8 *p2p_dev_addr, const char *ip_addr)
- {
- 	if (authorized)
--		wpas_notify_ap_sta_authorized(wpa_s, mac_addr, p2p_dev_addr);
-+		wpas_notify_ap_sta_authorized(wpa_s, mac_addr, p2p_dev_addr, ip_addr);
- 	else
- 		wpas_notify_ap_sta_deauthorized(wpa_s, mac_addr, p2p_dev_addr);
- }
-@@ -899,7 +910,6 @@ void wpas_notify_network_type_changed(struct wpa_supplicant *wpa_s,
+@@ -947,7 +960,6 @@ void wpas_notify_network_type_changed(struct wpa_supplicant *wpa_s,
  #endif /* CONFIG_P2P */
  }
  
@@ -1454,19 +1345,10 @@ index 821c916c1..8c1e782a8 100644
  
  void wpas_notify_mesh_group_started(struct wpa_supplicant *wpa_s,
 diff --git a/wpa_supplicant/notify.h b/wpa_supplicant/notify.h
-index c46e7986e..c9c783dd9 100644
+index f6c7ac4..7c1bf7c 100644
 --- a/wpa_supplicant/notify.h
 +++ b/wpa_supplicant/notify.h
-@@ -92,7 +92,7 @@ void wpas_notify_resume(struct wpa_global *global);
- 
- void wpas_notify_sta_authorized(struct wpa_supplicant *wpa_s,
- 				const u8 *mac_addr, int authorized,
--				const u8 *p2p_dev_addr);
-+				const u8 *p2p_dev_addr, const char *ip_addr);
- void wpas_notify_p2p_find_stopped(struct wpa_supplicant *wpa_s);
- void wpas_notify_p2p_device_found(struct wpa_supplicant *wpa_s,
- 				  const u8 *dev_addr, int new_device);
-@@ -121,7 +121,7 @@ void wpas_notify_p2p_provision_discovery(struct wpa_supplicant *wpa_s,
+@@ -125,7 +125,7 @@ void wpas_notify_p2p_provision_discovery(struct wpa_supplicant *wpa_s,
  					 unsigned int generated_pin);
  void wpas_notify_p2p_group_started(struct wpa_supplicant *wpa_s,
  				   struct wpa_ssid *ssid, int persistent,
@@ -1475,7 +1357,7 @@ index c46e7986e..c9c783dd9 100644
  void wpas_notify_p2p_group_formation_failure(struct wpa_supplicant *wpa_s,
  					     const char *reason);
  void wpas_notify_persistent_group_added(struct wpa_supplicant *wpa_s,
-@@ -147,7 +147,7 @@ void wpas_notify_network_type_changed(struct wpa_supplicant *wpa_s,
+@@ -152,7 +152,7 @@ void wpas_notify_network_type_changed(struct wpa_supplicant *wpa_s,
  				      struct wpa_ssid *ssid);
  void wpas_notify_p2p_invitation_received(struct wpa_supplicant *wpa_s,
  					 const u8 *sa, const u8 *go_dev_addr,
@@ -1485,10 +1367,10 @@ index c46e7986e..c9c783dd9 100644
  				    struct wpa_ssid *ssid);
  void wpas_notify_mesh_group_removed(struct wpa_supplicant *wpa_s,
 diff --git a/wpa_supplicant/p2p_supplicant.c b/wpa_supplicant/p2p_supplicant.c
-index ce44dfb9e..74d14f76d 100644
+index 70025f1..78f5e43 100644
 --- a/wpa_supplicant/p2p_supplicant.c
 +++ b/wpa_supplicant/p2p_supplicant.c
-@@ -1455,7 +1455,7 @@ static void wpas_group_formation_completed(struct wpa_supplicant *wpa_s,
+@@ -1483,7 +1483,7 @@ static void wpas_group_formation_completed(struct wpa_supplicant *wpa_s,
  	}
  
  	if (!client) {
@@ -1497,7 +1379,7 @@ index ce44dfb9e..74d14f76d 100644
  		os_get_reltime(&wpa_s->global->p2p_go_wait_client);
  	}
  }
-@@ -1890,7 +1890,7 @@ static void p2p_go_configured(void *ctx, void *data)
+@@ -1918,7 +1918,7 @@ static void p2p_go_configured(void *ctx, void *data)
  
  		wpas_notify_p2p_group_started(wpa_s, ssid,
  					      params->persistent_group, 0,
@@ -1506,7 +1388,7 @@ index ce44dfb9e..74d14f76d 100644
  		wpas_p2p_cross_connect_setup(wpa_s);
  		wpas_p2p_set_group_idle_timeout(wpa_s);
  
-@@ -2124,6 +2124,8 @@ static void wpas_start_wps_go(struct wpa_supplicant *wpa_s,
+@@ -2152,6 +2152,8 @@ static void wpas_start_wps_go(struct wpa_supplicant *wpa_s,
  	wpa_s->connect_without_scan = ssid;
  	wpa_s->reassociate = 1;
  	wpa_s->disconnected = 0;
@@ -1515,7 +1397,7 @@ index ce44dfb9e..74d14f76d 100644
  	wpa_dbg(wpa_s, MSG_DEBUG, "P2P: Request scan (that will be skipped) to "
  		"start GO)");
  	wpa_supplicant_req_scan(wpa_s, 0, 0);
-@@ -3252,6 +3254,8 @@ static void wpas_invitation_received(void *ctx, const u8 *sa, const u8 *bssid,
+@@ -3373,6 +3375,8 @@ static void wpas_invitation_received(void *ctx, const u8 *sa, const u8 *bssid,
  					       " persistent=%d",
  					       MAC2STR(sa), s->id);
  			}
@@ -1524,7 +1406,7 @@ index ce44dfb9e..74d14f76d 100644
  			wpas_p2p_group_add_persistent(
  				wpa_s, s, go, 0, op_freq, 0,
  				wpa_s->conf->p2p_go_ht40,
-@@ -3269,6 +3273,8 @@ static void wpas_invitation_received(void *ctx, const u8 *sa, const u8 *bssid,
+@@ -3391,6 +3395,8 @@ static void wpas_invitation_received(void *ctx, const u8 *sa, const u8 *bssid,
  				       " bssid=" MACSTR " unknown-network",
  				       MAC2STR(sa), MAC2STR(go_dev_addr),
  				       MAC2STR(bssid));
@@ -1533,7 +1415,7 @@ index ce44dfb9e..74d14f76d 100644
  			wpas_p2p_join(wpa_s, bssid, go_dev_addr,
  				      wpa_s->p2p_wps_method, 0, op_freq,
  				      ssid, ssid_len);
-@@ -3298,7 +3304,7 @@ static void wpas_invitation_received(void *ctx, const u8 *sa, const u8 *bssid,
+@@ -3420,7 +3426,7 @@ static void wpas_invitation_received(void *ctx, const u8 *sa, const u8 *bssid,
  				       MAC2STR(sa), MAC2STR(go_dev_addr));
  		}
  		wpas_notify_p2p_invitation_received(wpa_s, sa, go_dev_addr,
@@ -1542,7 +1424,7 @@ index ce44dfb9e..74d14f76d 100644
  		return;
  	}
  
-@@ -3312,7 +3318,7 @@ static void wpas_invitation_received(void *ctx, const u8 *sa, const u8 *bssid,
+@@ -3434,7 +3440,7 @@ static void wpas_invitation_received(void *ctx, const u8 *sa, const u8 *bssid,
  			       MAC2STR(sa), s->id);
  	}
  	wpas_notify_p2p_invitation_received(wpa_s, sa, go_dev_addr, bssid,
@@ -1551,16 +1433,16 @@ index ce44dfb9e..74d14f76d 100644
  }
  
  
-@@ -6906,6 +6912,8 @@ static int wpas_start_p2p_client(struct wpa_supplicant *wpa_s,
+@@ -7004,6 +7010,8 @@ static int wpas_start_p2p_client(struct wpa_supplicant *wpa_s,
  	wpa_s->p2p_invite_go_freq = freq;
  	wpa_s->p2p_go_group_formation_completed = 0;
  	wpa_s->global->p2p_group_formation = wpa_s;
 +	wpa_printf(MSG_DEBUG, "P2P: Diable Listen when start wps client");
 +	p2p_ext_listen(wpa_s->global->p2p, 0, 0);
  
- 	eloop_cancel_timeout(wpas_p2p_group_formation_timeout, wpa_s->p2pdev,
- 			     NULL);
-@@ -7385,6 +7393,10 @@ static void wpas_p2p_stop_find_oper(struct wpa_supplicant *wpa_s)
+ 	/*
+ 	 * Get latest scan results from driver in case cached scan results from
+@@ -7508,6 +7516,10 @@ static void wpas_p2p_stop_find_oper(struct wpa_supplicant *wpa_s)
  
  void wpas_p2p_stop_find(struct wpa_supplicant *wpa_s)
  {
@@ -1571,7 +1453,7 @@ index ce44dfb9e..74d14f76d 100644
  	wpas_p2p_stop_find_oper(wpa_s);
  	if (!wpa_s->global->pending_group_iface_for_p2ps)
  		wpas_p2p_remove_pending_group_interface(wpa_s);
-@@ -7788,7 +7800,7 @@ void wpas_p2p_completed(struct wpa_supplicant *wpa_s)
+@@ -7914,7 +7926,7 @@ void wpas_p2p_completed(struct wpa_supplicant *wpa_s)
  		wpas_p2p_store_persistent_group(wpa_s->p2pdev,
  						ssid, go_dev_addr);
  
@@ -1580,7 +1462,7 @@ index ce44dfb9e..74d14f76d 100644
  }
  
  
-@@ -8837,13 +8849,19 @@ static void wpas_p2p_remove_client_go(struct wpa_supplicant *wpa_s,
+@@ -8968,13 +8980,19 @@ static void wpas_p2p_remove_client_go(struct wpa_supplicant *wpa_s,
  		sta = ap_get_sta(hapd, peer);
  	else
  		sta = ap_get_sta_p2p(hapd, peer);
@@ -1600,7 +1482,7 @@ index ce44dfb9e..74d14f76d 100644
  	}
  }
  
-@@ -10105,3 +10123,22 @@ int wpas_p2p_lo_stop(struct wpa_supplicant *wpa_s)
+@@ -10242,3 +10260,22 @@ int wpas_p2p_lo_stop(struct wpa_supplicant *wpa_s)
  	wpa_s->p2p_lo_started = 0;
  	return ret;
  }
@@ -1624,10 +1506,10 @@ index ce44dfb9e..74d14f76d 100644
 +	return 0;
 +}
 diff --git a/wpa_supplicant/p2p_supplicant.h b/wpa_supplicant/p2p_supplicant.h
-index 5a869e730..9ff43557a 100644
+index d71f770..cf0625f 100644
 --- a/wpa_supplicant/p2p_supplicant.h
 +++ b/wpa_supplicant/p2p_supplicant.h
-@@ -221,6 +221,7 @@ int wpas_p2p_lo_start(struct wpa_supplicant *wpa_s, unsigned int freq,
+@@ -225,6 +225,7 @@ int wpas_p2p_lo_start(struct wpa_supplicant *wpa_s, unsigned int freq,
  		      unsigned int count);
  int wpas_p2p_lo_stop(struct wpa_supplicant *wpa_s);
  int wpas_p2p_mac_setup(struct wpa_supplicant *wpa_s);
@@ -1636,10 +1518,10 @@ index 5a869e730..9ff43557a 100644
  #else /* CONFIG_P2P */
  
 diff --git a/wpa_supplicant/wpa_supplicant.c b/wpa_supplicant/wpa_supplicant.c
-index d37a994f9..fbe4a762d 100644
+index 037bfa3..edeb1b5 100644
 --- a/wpa_supplicant/wpa_supplicant.c
 +++ b/wpa_supplicant/wpa_supplicant.c
-@@ -130,6 +130,7 @@ static void wpas_update_fils_connect_params(struct wpa_supplicant *wpa_s);
+@@ -133,6 +133,7 @@ static void wpas_update_fils_connect_params(struct wpa_supplicant *wpa_s);
  static void wpas_update_owe_connect_params(struct wpa_supplicant *wpa_s);
  #endif /* CONFIG_OWE */
  
@@ -1647,9 +1529,9 @@ index d37a994f9..fbe4a762d 100644
  
  #ifdef CONFIG_WEP
  /* Configure default/group WEP keys for static WEP */
-@@ -8231,8 +8232,12 @@ int get_shared_radio_freqs_data(struct wpa_supplicant *wpa_s,
- 		if (idx == len)
- 			break;
+@@ -9033,8 +9034,12 @@ int get_shared_radio_freqs_data(struct wpa_supplicant *wpa_s,
+ 		if (exclude_current && ifs == wpa_s)
+ 			continue;
  
 -		if (ifs->current_ssid == NULL || ifs->assoc_freq == 0)
 +		if (ifs->current_ssid == NULL || ifs->assoc_freq == 0) {
@@ -1661,7 +1543,7 @@ index d37a994f9..fbe4a762d 100644
  
  		if (ifs->current_ssid->mode == WPAS_MODE_AP ||
  		    ifs->current_ssid->mode == WPAS_MODE_P2P_GO ||
-@@ -8255,9 +8260,19 @@ int get_shared_radio_freqs_data(struct wpa_supplicant *wpa_s,
+@@ -9057,9 +9062,19 @@ int get_shared_radio_freqs_data(struct wpa_supplicant *wpa_s,
  			freqs_data[i].flags |= ifs->current_ssid->p2p_group ?
  				WPA_FREQ_USED_BY_P2P_CLIENT :
  				WPA_FREQ_USED_BY_INFRA_STATION;
@@ -1681,3 +1563,5 @@ index d37a994f9..fbe4a762d 100644
  	dump_freq_data(wpa_s, "completed iteration", freqs_data, idx);
  	return idx;
  }
+-- 
+2.43.0
