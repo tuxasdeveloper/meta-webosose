@@ -59,7 +59,10 @@ inherit cmake
 # The file://git/... files are unpacked to ${UNPACKDIR}/git, overlay them on the
 # git checkout (S is ${UNPACKDIR}/${BP} since wrynose).
 do_unpack:append() {
-    cp -a ${UNPACKDIR}/git/. ${S}/
+    import shutil
+    src = d.expand("${UNPACKDIR}/git")
+    if os.path.isdir(src):
+        shutil.copytree(src, d.getVar("S"), dirs_exist_ok=True, symlinks=True)
 }
 
 PR = "r4"
