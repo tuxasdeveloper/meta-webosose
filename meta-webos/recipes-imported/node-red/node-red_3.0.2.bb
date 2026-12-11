@@ -8,14 +8,14 @@ inherit npm
 PR = "r4"
 
 SRC_URI = "\
-    https://github.com/${BPN}/${BPN}/releases/download/${PV}/${BPN}-${PV}.zip \
+    https://github.com/${BPN}/${BPN}/releases/download/${PV}/${BPN}-${PV}.zip;name=nodered \
     file://${BPN}.service \
 "
 
 # npm dependencies pinned with checksums from npm-shrinkwrap.json (npm/npmsw fetchers are disabled)
 require ${THISDIR}/${BPN}/npm-srcuri.inc
 
-SRC_URI[sha256sum] = "6c452646648f9e86622148eff2208fb45d2311b5339481f86b445e9e2fa215c5"
+SRC_URI[nodered.sha256sum] = "6c452646648f9e86622148eff2208fb45d2311b5339481f86b445e9e2fa215c5"
 
 S = "${UNPACKDIR}/${BPN}"
 
