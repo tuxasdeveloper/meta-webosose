@@ -50,6 +50,7 @@ install_units() {
         ls ${UNPACKDIR}/replace.cmake >/dev/null 2>/dev/null && cp ${UNPACKDIR}/replace.cmake ${WORKDIR}/staging-units/CMakeLists.txt
         (cd ${WORKDIR} && \
          cmake staging-units \
+                 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
                  -DIN_FILES="${WEBOS_SYSTEMD_SERVICE} ${WEBOS_SYSTEMD_SCRIPT}" \
                  -DCMAKE_INSTALL_UNITDIR="${D}${systemd_system_unitdir}" \
                  -DWEBOS_SYSTEMD_USER="${@bb.utils.contains('DISTRO_FEATURES', 'webos-dac', '${WEBOS_SYSTEMD_USER}', 'root', d)}" \

@@ -16,7 +16,7 @@ TOOLCHAIN_OPTIONS = "\
     --sysroot=${STAGING_DIR_TARGET} \
     --target=${TARGET_SYS} \
     -stdlib=libc++ \
-    -fuse-ld=${STAGING_BINDIR_NATIVE}/ld.lld \
+    --ld-path=${STAGING_BINDIR_NATIVE}/ld.lld \
     -nostdinc++ \
     -isystem ${STAGING_INCDIR}/c++/v1/ \
     -Wl,-L${STAGING_DIR_TARGET}/${LIBCBE_DIR} \

@@ -71,3 +71,11 @@ BBCLASSEXTEND = "native nativesdk"
 # File /usr/lib/.debug/libedgetpu.so.1 in package libedgetpu-dbg contains reference to TMPDIR [buildpaths]
 ERROR_QA:remove = "buildpaths"
 WARN_QA:append = " buildpaths"
+
+# GCC 15 no longer includes <cstdint> indirectly
+CXXFLAGS += "--include=cstdint"
+
+# gold is not built by default any more
+do_configure:prepend() {
+    sed -i '/-fuse-ld=gold/d' ${S}/makefile_build/Makefile
+}

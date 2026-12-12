@@ -59,3 +59,8 @@ FILES:${PN}-perf += "${webos_testsdir}/${BPN}-perf"
 INSANE_SKIP:${PN}-ptest += "libdir"
 # luna-service2-dbg: found library in wrong location: /usr/opt/webos/tests/luna-service2/lib/.debug/libls-hublib-test.so
 INSANE_SKIP:${PN}-dbg += "libdir"
+
+# The unit tests are built when ptest is enabled and gtest requires C++17
+do_configure:prepend() {
+    find ${S} -name CMakeLists.txt -exec sed -i 's/-std=c++1[14]\b/-std=c++17/g' {} +
+}

@@ -144,3 +144,6 @@ RDEPENDS:${PN} += "${VIRTUAL-RUNTIME_gpu-libs}"
 # on QT_FEATURE_opengles3.
 # https://bugreports.qt.io/browse/WEBOSCI-82
 RRECOMMENDS:${PN}-dev:append:class-target = " ${@bb.utils.contains_any('DISTRO_FEATURES', 'vulkan opengl', 'libgles3-mesa-dev', '', d)}"
+
+# The AT-SPI bridge needs dbus, which is removed above
+PACKAGECONFIG:remove = "accessibility-atspi-bridge"

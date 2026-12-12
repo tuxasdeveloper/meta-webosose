@@ -39,7 +39,7 @@ PACKAGECONFIG[cppthreads] = "cppthreads=1,cppthreads=0"
 PACKAGECONFIG[examples] = "examples=1,examples=0"
 
 # Specify any options you want to pass to scons using EXTRA_OESCONS:
-EXTRA_OESCONS = "build=cross_compile os=linux toolchain_prefix=' ' extra_cxx_flags='-fPIC -O2' ${PACKAGECONFIG_CONFARGS}"
+EXTRA_OESCONS = "build=cross_compile os=linux toolchain_prefix=' ' extra_cxx_flags='-fPIC -O2 --include=cstdint' ${PACKAGECONFIG_CONFARGS}"
 
 EXTRA_OESCONS:append:aarch64 = " arch=arm64-v8a neon=1"
 EXTRA_OESCONS:append:arm = " os=webos neon=1 arch=armv7a${@ '-hf' if (d.getVar('TUNE_CCARGS_MFLOAT') == 'hard') else ''}"
