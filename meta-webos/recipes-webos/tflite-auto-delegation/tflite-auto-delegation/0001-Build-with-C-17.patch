@@ -1,0 +1,34 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] Build with C++17
+
+Current gtest requires C++17.
+
+Upstream-Status: Pending
+
+---
+diff --git a/auto_delegation/CMakeLists.txt b/auto_delegation/CMakeLists.txt
+index dfe34cd..ed1b6c1 100755
+--- a/auto_delegation/CMakeLists.txt
++++ b/auto_delegation/CMakeLists.txt
+@@ -1,7 +1,7 @@
+ cmake_minimum_required (VERSION 2.8.7)
+ project (auto_delegation)
+ 
+-set(CMAKE_CXX_STANDARD 14)
++set(CMAKE_CXX_STANDARD 17)
+ 
+ set(AUTO_DELEGATION_VERSION_MAJOR 1)
+ set(AUTO_DELEGATION_VERSION_MINOR 0)
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 80efabe..e50e149 100755
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -54,7 +54,7 @@ IF(WITH_NNAPI)
+ ENDIF(WITH_NNAPI)
+ 
+ add_definitions(
+-    -std=c++14
++    -std=c++17
+     -DAIF_INSTALL_DIR="${AIF_INSTALL_DIR}"
+ )
+ 

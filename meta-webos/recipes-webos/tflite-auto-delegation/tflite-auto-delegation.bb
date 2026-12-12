@@ -18,7 +18,9 @@ inherit webos_filesystem_paths
 inherit webos_test_provider
 inherit webos_public_repo
 
-SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
+SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
+    file://0001-Build-with-C-17.patch \
+"
 
 
 DEPENDS = " \
