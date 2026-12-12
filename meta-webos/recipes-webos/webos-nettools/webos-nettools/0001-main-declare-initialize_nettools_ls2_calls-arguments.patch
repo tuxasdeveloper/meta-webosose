@@ -1,0 +1,18 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] main: declare the argument of initialize_nettools_ls2_calls
+
+In C23 "int f();" means no arguments.
+
+Upstream-Status: Pending
+---
+--- a/src/main.c
++++ b/src/main.c
+@@ -34,7 +34,7 @@
+ 
+ GMainLoop *mainloop = NULL;
+ 
+-int initialize_nettools_ls2_calls();
++int initialize_nettools_ls2_calls(GMainLoop *mainloop);
+ 
+ void term_handler(int signal)
+ {

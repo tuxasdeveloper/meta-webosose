@@ -26,3 +26,5 @@ inherit webos_machine_dep
 SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
     file://0002-CMakeLists.txt-use-gupnp-1.6.patch \
 "
+
+SRC_URI += "file://0001-CurlClient-store-the-SSL-option-as-long.patch"

@@ -38,3 +38,5 @@ FILES:${PN} += "${sysconfdir}/nettools_access_control.conf"
 
 # Ensure the configuration file is included in the package
 CONFFILES:${PN} += "${sysconfdir}/nettools_access_control.conf"
+
+SRC_URI += "file://0001-main-declare-initialize_nettools_ls2_calls-arguments.patch"
