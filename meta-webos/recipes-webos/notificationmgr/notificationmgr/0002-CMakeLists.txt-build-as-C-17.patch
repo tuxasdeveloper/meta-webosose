@@ -1,0 +1,18 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] CMakeLists.txt: build as C++17
+
+The libxml++ 5 headers use std::variant.
+
+Upstream-Status: Pending
+---
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -58,7 +58,7 @@
+ pkg_check_modules(OPENSSL REQUIRED openssl)
+ webos_add_compiler_flags(ALL ${OPENSSL_CFLAGS})
+ 
+-webos_add_compiler_flags(ALL -Wall "-std=c++11")
++webos_add_compiler_flags(ALL -Wall "-std=c++17")
+ 
+ webos_add_linker_options(ALL --no-undefined)
+ 

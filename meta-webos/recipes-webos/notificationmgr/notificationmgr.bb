@@ -24,6 +24,7 @@ inherit webos_public_repo
 
 SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
     file://0001-CMakeLists.txt-switch-to-libxml-5.patch \
+    file://0002-CMakeLists.txt-build-as-C-17.patch \
 "
 
 inherit webos_systemd
