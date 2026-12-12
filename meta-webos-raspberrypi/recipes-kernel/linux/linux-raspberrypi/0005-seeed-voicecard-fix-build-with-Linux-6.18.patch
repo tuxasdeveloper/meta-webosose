@@ -1,0 +1,331 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] seeed-voicecard: fix build with Linux 6.18
+
+Linux 6.18 removed or renamed several ASoC interfaces the driver uses:
+
+- SOC_SINGLE_VALUE() takes a minimum value argument
+- SND_SOC_DAIFMT_CBM_CFM/CBS_CFS are now CBP_CFP/CBC_CFC
+- asoc_simple_* helpers and struct asoc_simple_dai are now simple_util_*
+- asoc_rtd_to_cpu/codec() are now snd_soc_rtd_to_cpu/codec()
+- struct snd_soc_pcm_runtime member num is now id
+- the dailink and card name helpers require struct simple_util_priv,
+  so local equivalents are added
+- platform_driver.remove returns void
+
+Upstream-Status: Inappropriate [out-of-tree driver]
+---
+--- a/sound/soc/codecs/ac101.c
++++ b/sound/soc/codecs/ac101.c
+@@ -1150,7 +1150,7 @@
+ 	reg_val = ac101_read(codec, AIF_CLK_CTRL);
+ 	reg_val &= ~(0x1<<AIF1_MSTR_MOD);
+ 	switch(fmt & SND_SOC_DAIFMT_MASTER_MASK) {
+-	case SND_SOC_DAIFMT_CBM_CFM:   /* codec clk & frm master, ap is slave*/
++	case SND_SOC_DAIFMT_CBP_CFP:   /* codec clk & frm master, ap is slave*/
+ 		#if _MASTER_MULTI_CODEC == _MASTER_AC101
+ 		pr_info("AC101 as Master\n");
+ 		reg_val |= (0x0<<AIF1_MSTR_MOD);
+@@ -1158,7 +1158,7 @@
+ 		#else
+ 		pr_info("AC108 as Master\n");
+ 		#endif
+-	case SND_SOC_DAIFMT_CBS_CFS:   /* codec clk & frm slave, ap is master*/
++	case SND_SOC_DAIFMT_CBC_CFC:   /* codec clk & frm slave, ap is master*/
+ 		pr_info("AC101 as Slave\n");
+ 		reg_val |= (0x1<<AIF1_MSTR_MOD);
+ 		break;
+--- a/sound/soc/codecs/ac108.c
++++ b/sound/soc/codecs/ac108.c
+@@ -272,7 +272,7 @@
+ 	.tlv.p = (tlv_array), \
+ 	.info = snd_soc_info_volsw, .get = snd_ac108_get_volsw,\
+ 	.put = snd_ac108_put_volsw, \
+-	.private_value = SOC_SINGLE_VALUE(reg, shift, max, invert, chip) }
++	.private_value = SOC_SINGLE_VALUE(reg, shift, 0, max, invert, chip) }
+ 
+ /* single ac108 */
+ static const struct snd_kcontrol_new ac108_snd_controls[] = {
+@@ -853,7 +853,7 @@
+ 	dev_dbg(dai->dev, "%s\n", __FUNCTION__);
+ 
+ 	switch (fmt & SND_SOC_DAIFMT_MASTER_MASK) {
+-	case SND_SOC_DAIFMT_CBM_CFM:    /*AC108 Master*/
++	case SND_SOC_DAIFMT_CBP_CFP:    /*AC108 Master*/
+ 		if (! ac10x->i2c101 || _MASTER_MULTI_CODEC == _MASTER_AC108) {
+ 			dev_dbg(dai->dev, "AC108 set to work as Master\n");
+ 			/**
+@@ -869,7 +869,7 @@
+ 			dev_dbg(dai->dev, "used as slave when AC101 is master\n");
+ 		}
+ 		fallthrough;
+-	case SND_SOC_DAIFMT_CBS_CFS:    /*AC108 Slave*/
++	case SND_SOC_DAIFMT_CBC_CFC:    /*AC108 Slave*/
+ 		dev_dbg(dai->dev, "AC108 set to work as Slave\n");
+ 		/**
+ 		 * 0x30:chip is slave mode, BCLK & LRCK input,enable SDO1_EN and 
+--- a/sound/soc/codecs/seeed-voicecard.c
++++ b/sound/soc/codecs/seeed-voicecard.c
+@@ -33,9 +33,9 @@
+ 
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5,13,0)
+ #define asoc_simple_parse_clk_cpu(dev, node, dai_link, simple_dai)      \
+-  asoc_simple_parse_clk(dev, node, simple_dai, dai_link->cpus)
++  simple_util_parse_clk(dev, node, simple_dai, dai_link->cpus)
+ #define asoc_simple_parse_clk_codec(dev, node, dai_link, simple_dai)    \
+-  asoc_simple_parse_clk(dev, node, simple_dai, dai_link->codecs)
++  simple_util_parse_clk(dev, node, simple_dai, dai_link->codecs)
+ #define asoc_simple_parse_cpu(node, dai_link, is_single_link)           \
+   asoc_simple_parse_dai(node, dai_link->cpus, is_single_link)
+ #define asoc_simple_parse_codec(node, dai_link)                         \
+@@ -54,8 +54,8 @@
+ struct seeed_card_data {
+ 	struct snd_soc_card snd_card;
+ 	struct seeed_dai_props {
+-		struct asoc_simple_dai cpu_dai;
+-		struct asoc_simple_dai codec_dai;
++		struct simple_util_dai cpu_dai;
++		struct simple_util_dai codec_dai;
+ 		struct snd_soc_dai_link_component cpus;   /* single cpu */
+ 		struct snd_soc_dai_link_component codecs; /* single codec */
+ 		struct snd_soc_dai_link_component platforms;
+@@ -82,8 +82,8 @@
+ 	const char *platform;
+ 
+ 	unsigned int daifmt;
+-	struct asoc_simple_dai cpu_dai;
+-	struct asoc_simple_dai codec_dai;
++	struct simple_util_dai cpu_dai;
++	struct simple_util_dai codec_dai;
+ };
+ 
+ #define seeed_priv_to_card(priv) (&(priv)->snd_card)
+@@ -100,7 +100,7 @@
+ 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
+ 	struct seeed_card_data *priv =	snd_soc_card_get_drvdata(rtd->card);
+ 	struct seeed_dai_props *dai_props =
+-		seeed_priv_to_props(priv, rtd->num);
++		seeed_priv_to_props(priv, rtd->id);
+ 	int ret;
+ 
+ 	ret = clk_prepare_enable(dai_props->cpu_dai.clk);
+@@ -111,16 +111,16 @@
+ 	if (ret)
+ 		clk_disable_unprepare(dai_props->cpu_dai.clk);
+ 
+-	if (asoc_rtd_to_cpu(rtd, 0)->driver->playback.channels_min) {
+-		priv->channels_playback_default = asoc_rtd_to_cpu(rtd, 0)->driver->playback.channels_min;
++	if (snd_soc_rtd_to_cpu(rtd, 0)->driver->playback.channels_min) {
++		priv->channels_playback_default = snd_soc_rtd_to_cpu(rtd, 0)->driver->playback.channels_min;
+ 	}
+-	if (asoc_rtd_to_cpu(rtd, 0)->driver->capture.channels_min) {
+-		priv->channels_capture_default = asoc_rtd_to_cpu(rtd, 0)->driver->capture.channels_min;
++	if (snd_soc_rtd_to_cpu(rtd, 0)->driver->capture.channels_min) {
++		priv->channels_capture_default = snd_soc_rtd_to_cpu(rtd, 0)->driver->capture.channels_min;
+ 	}
+-	asoc_rtd_to_cpu(rtd, 0)->driver->playback.channels_min = priv->channels_playback_override;
+-	asoc_rtd_to_cpu(rtd, 0)->driver->playback.channels_max = priv->channels_playback_override;
+-	asoc_rtd_to_cpu(rtd, 0)->driver->capture.channels_min = priv->channels_capture_override;
+-	asoc_rtd_to_cpu(rtd, 0)->driver->capture.channels_max = priv->channels_capture_override;
++	snd_soc_rtd_to_cpu(rtd, 0)->driver->playback.channels_min = priv->channels_playback_override;
++	snd_soc_rtd_to_cpu(rtd, 0)->driver->playback.channels_max = priv->channels_playback_override;
++	snd_soc_rtd_to_cpu(rtd, 0)->driver->capture.channels_min = priv->channels_capture_override;
++	snd_soc_rtd_to_cpu(rtd, 0)->driver->capture.channels_max = priv->channels_capture_override;
+ 
+ 	return ret;
+ }
+@@ -130,12 +130,12 @@
+ 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
+ 	struct seeed_card_data *priv =	snd_soc_card_get_drvdata(rtd->card);
+ 	struct seeed_dai_props *dai_props =
+-		seeed_priv_to_props(priv, rtd->num);
++		seeed_priv_to_props(priv, rtd->id);
+ 
+-	asoc_rtd_to_cpu(rtd, 0)->driver->playback.channels_min = priv->channels_playback_default;
+-	asoc_rtd_to_cpu(rtd, 0)->driver->playback.channels_max = priv->channels_playback_default;
+-	asoc_rtd_to_cpu(rtd, 0)->driver->capture.channels_min = priv->channels_capture_default;
+-	asoc_rtd_to_cpu(rtd, 0)->driver->capture.channels_max = priv->channels_capture_default;
++	snd_soc_rtd_to_cpu(rtd, 0)->driver->playback.channels_min = priv->channels_playback_default;
++	snd_soc_rtd_to_cpu(rtd, 0)->driver->playback.channels_max = priv->channels_playback_default;
++	snd_soc_rtd_to_cpu(rtd, 0)->driver->capture.channels_min = priv->channels_capture_default;
++	snd_soc_rtd_to_cpu(rtd, 0)->driver->capture.channels_max = priv->channels_capture_default;
+ 
+ 	clk_disable_unprepare(dai_props->cpu_dai.clk);
+ 
+@@ -146,11 +146,11 @@
+ 				      struct snd_pcm_hw_params *params)
+ {
+ 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
+-	struct snd_soc_dai *codec_dai = asoc_rtd_to_codec(rtd, 0);
+-	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
++	struct snd_soc_dai *codec_dai = snd_soc_rtd_to_codec(rtd, 0);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 	struct seeed_card_data *priv = snd_soc_card_get_drvdata(rtd->card);
+ 	struct seeed_dai_props *dai_props =
+-		seeed_priv_to_props(priv, rtd->num);
++		seeed_priv_to_props(priv, rtd->id);
+ 	unsigned int mclk, mclk_fs = 0;
+ 	int ret = 0;
+ 
+@@ -211,7 +211,7 @@
+ static int seeed_voice_card_trigger(struct snd_pcm_substream *substream, int cmd)
+ {
+ 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
+-	struct snd_soc_dai *dai = asoc_rtd_to_codec(rtd, 0);
++	struct snd_soc_dai *dai = snd_soc_rtd_to_codec(rtd, 0);
+ 	struct seeed_card_data *priv = snd_soc_card_get_drvdata(rtd->card);
+ 	#if CONFIG_AC10X_TRIG_LOCK
+ 	unsigned long flags;
+@@ -274,6 +274,46 @@
+ 	.trigger = seeed_voice_card_trigger,
+ };
+ 
++static __printf(3, 4)
++int seeed_set_dailink_name(struct device *dev,
++			   struct snd_soc_dai_link *dai_link,
++			   const char *fmt, ...)
++{
++	va_list ap;
++	char *name;
++
++	va_start(ap, fmt);
++	name = devm_kvasprintf(dev, GFP_KERNEL, fmt, ap);
++	va_end(ap);
++
++	if (!name)
++		return -ENOMEM;
++
++	dai_link->name = name;
++	dai_link->stream_name = name;
++
++	return 0;
++}
++
++static int seeed_parse_card_name(struct snd_soc_card *card, const char *prefix)
++{
++	char prop[128];
++	int ret;
++
++	ret = snd_soc_of_parse_card_name(card, "label");
++	if (ret < 0 || !card->name) {
++		snprintf(prop, sizeof(prop), "%sname", prefix);
++		ret = snd_soc_of_parse_card_name(card, prop);
++		if (ret < 0)
++			return ret;
++	}
++
++	if (!card->name && card->dai_link)
++		card->name = card->dai_link->name;
++
++	return ret;
++}
++
+ static int asoc_simple_parse_dai(struct device_node *node,
+ 				 struct snd_soc_dai_link_component *dlc,
+ 				 int *is_single_link)
+@@ -324,7 +364,7 @@
+ }
+ 
+ static int asoc_simple_init_dai(struct snd_soc_dai *dai,
+-				     struct asoc_simple_dai *simple_dai)
++				     struct simple_util_dai *simple_dai)
+ {
+ 	int ret;
+ 
+@@ -412,10 +452,10 @@
+ static int seeed_voice_card_dai_init(struct snd_soc_pcm_runtime *rtd)
+ {
+ 	struct seeed_card_data *priv =	snd_soc_card_get_drvdata(rtd->card);
+-	struct snd_soc_dai *codec = asoc_rtd_to_codec(rtd, 0);
+-	struct snd_soc_dai *cpu = asoc_rtd_to_cpu(rtd, 0);
++	struct snd_soc_dai *codec = snd_soc_rtd_to_codec(rtd, 0);
++	struct snd_soc_dai *cpu = snd_soc_rtd_to_cpu(rtd, 0);
+ 	struct seeed_dai_props *dai_props =
+-		seeed_priv_to_props(priv, rtd->num);
++		seeed_priv_to_props(priv, rtd->id);
+ 	int ret;
+ 
+ 	ret = asoc_simple_init_dai(codec, &dai_props->codec_dai);
+@@ -444,8 +484,8 @@
+ 	struct device *dev = seeed_priv_to_dev(priv);
+ 	struct snd_soc_dai_link *dai_link = seeed_priv_to_link(priv, idx);
+ 	struct seeed_dai_props *dai_props = seeed_priv_to_props(priv, idx);
+-	struct asoc_simple_dai *cpu_dai = &dai_props->cpu_dai;
+-	struct asoc_simple_dai *codec_dai = &dai_props->codec_dai;
++	struct simple_util_dai *cpu_dai = &dai_props->cpu_dai;
++	struct simple_util_dai *codec_dai = &dai_props->codec_dai;
+ 	struct device_node *cpu = NULL;
+ 	struct device_node *plat = NULL;
+ 	struct device_node *codec = NULL;
+@@ -478,7 +518,7 @@
+ 		goto dai_link_of_err;
+ 	}
+ 
+-	ret = asoc_simple_parse_daifmt(dev, node, codec,
++	ret = simple_util_parse_daifmt(dev, node, codec,
+ 					    prefix, &dai_link->dai_fmt);
+ 	if (ret < 0)
+ 		goto dai_link_of_err;
+@@ -540,7 +580,7 @@
+ 	if (ret < 0)
+ 		goto dai_link_of_err;
+ 
+-	ret = asoc_simple_set_dailink_name(dev, dai_link,
++	ret = seeed_set_dailink_name(dev, dai_link,
+ 						"%s-%s",
+ 						dai_link->cpus->dai_name,
+ 						#if _SINGLE_CODEC
+@@ -569,9 +609,9 @@
+ 		dai_props->codec_dai.sysclk);
+ 
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5,13,0)
+-	asoc_simple_canonicalize_cpu(dai_link->cpus, single_cpu);
++	simple_util_canonicalize_cpu(dai_link->cpus, single_cpu);
+ 	#if _SINGLE_CODEC
+-	asoc_simple_canonicalize_platform(dai_link->platforms, dai_link->cpus);
++	simple_util_canonicalize_platform(dai_link->platforms, dai_link->cpus);
+ 	#endif
+ #else
+ 	asoc_simple_canonicalize_cpu(dai_link, single_cpu);
+@@ -670,7 +710,7 @@
+ 			goto card_parse_end;
+ 	}
+ 
+-	ret = asoc_simple_parse_card_name(&priv->snd_card, PREFIX);
++	ret = seeed_parse_card_name(&priv->snd_card, PREFIX);
+ 	if (ret < 0)
+ 		goto card_parse_end;
+ 
+@@ -698,7 +738,7 @@
+ #ifdef DEBUG
+ inline void seeed_debug_dai(struct seeed_card_data *priv,
+ 				  char *name,
+-				  struct asoc_simple_dai *dai)
++				  struct simple_util_dai *dai)
+ {
+ 	struct device *dev = seeed_priv_to_dev(priv);
+ 
+@@ -886,21 +926,19 @@
+ 		return ret;
+ 
+ err:
+-	asoc_simple_clean_reference(&priv->snd_card);
++	simple_util_clean_reference(&priv->snd_card);
+ 
+ 	return ret;
+ }
+ 
+-static int seeed_voice_card_remove(struct platform_device *pdev)
++static void seeed_voice_card_remove(struct platform_device *pdev)
+ {
+ 	struct snd_soc_card *card = platform_get_drvdata(pdev);
+ 	struct seeed_card_data *priv = snd_soc_card_get_drvdata(card);
+ 
+ 	if (cancel_work_sync(&priv->work_codec_clk) != 0) {
+ 	}
+-	asoc_simple_clean_reference(card);
+-
+-	return 0;
++	simple_util_clean_reference(card);
+ }
+ 
+ static const struct of_device_id seeed_voice_of_match[] = {

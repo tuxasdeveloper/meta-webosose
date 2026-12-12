@@ -11,6 +11,7 @@ SRC_URI:append:rpi = " \
     file://0002-seed-voicecard-Update-from-HinTak-to-support-v6.1-ke.patch;minver=6.1.0 \
     file://0003-seed-voicecard-Update-from-HinTak-to-support-v6.6-ke.patch;minver=6.6.0 \
     file://0004-Seeed-voicecard-nonatomic-pcm-operation.patch \
+    file://0005-seeed-voicecard-fix-build-with-Linux-6.18.patch;minver=6.18.0 \
     ${@bb.utils.contains('DISTRO_FEATURES', 'virtualization', 'file://docker.cfg', '', d)} \
     ${@bb.utils.contains('DISTRO_FEATURES', 'virtualization', 'file://ebtables.cfg', '', d)} \
     ${@bb.utils.contains('DISTRO_FEATURES', 'virtualization', 'file://lxc.cfg', '', d)} \
