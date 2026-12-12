@@ -145,9 +145,10 @@ diff --git a/src/oom/oomd-manager.c b/src/oom/oomd-manager.c
 diff --git a/src/oom/webos-manager-bus.c b/src/oom/webos-manager-bus.c
 --- a/src/oom/webos-manager-bus.c
 +++ b/src/oom/webos-manager-bus.c
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,32 @@
 +/* SPDX-License-Identifier: LGPL-2.1-or-later */
 +
++#include "sd-bus.h"
 +#include "bus-common-errors.h"
 +#include "bus-polkit.h"
 +#include "oomd-manager.h"
@@ -194,9 +195,10 @@ diff --git a/src/oom/webos-manager-bus.h b/src/oom/webos-manager-bus.h
 diff --git a/src/oom/webos-manager.c b/src/oom/webos-manager.c
 --- a/src/oom/webos-manager.c
 +++ b/src/oom/webos-manager.c
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,46 @@
 +/* SPDX-License-Identifier: LGPL-2.1-or-later */
 +
++#include "sd-bus.h"
 +#include "bus-util.h"
 +#include "bus-polkit.h"
 +#include "bus-log-control-api.h"
