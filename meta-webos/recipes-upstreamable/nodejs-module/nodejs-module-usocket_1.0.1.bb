@@ -217,7 +217,7 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=5717bc308dbc03edd5e758d11c5bab65 \
 
 inherit npm
 
-PR = "r12"
+PR = "r13"
 
 SRC_URI = "\
     file://0001-package.json-use-node-gyp-10.patch \

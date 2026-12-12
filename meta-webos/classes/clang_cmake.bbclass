@@ -3,7 +3,8 @@
 inherit webos_cmake
 inherit clang_libc
 
-DEPENDS:append = " clang-native"
+# lld is a separate recipe in oe-core; ld.lld is used below
+DEPENDS:append = " clang-native lld-native"
 
 OECMAKE_C_COMPILER = "clang"
 OECMAKE_CXX_COMPILER = "clang++"
