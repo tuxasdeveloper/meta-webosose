@@ -1,0 +1,100 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] player: add settings for raspberrypi5
+
+Copy of the raspberrypi4 settings, with H.264 decoded in software because the
+raspberrypi5 has no hardware H.264 decoder. Not tested on hardware.
+
+Upstream-Status: Pending
+
+---
+diff --git a/src/player/CMakeLists.txt b/src/player/CMakeLists.txt
+index 68d0a98..fe352f7 100644
+--- a/src/player/CMakeLists.txt
++++ b/src/player/CMakeLists.txt
+@@ -143,6 +143,10 @@ elseif(${WEBOS_TARGET_MACHINE} STREQUAL "raspberrypi4" OR ${WEBOS_TARGET_MACHINE
+   message(STATUS "Using config & debug file for raspberrypi4")
+   install(FILES ./raspberrypi4/gst_debug.conf DESTINATION /etc/g-media-pipeline)
+   install(FILES ./raspberrypi4/gst_elements.conf DESTINATION /etc/g-media-pipeline)
++elseif(${WEBOS_TARGET_MACHINE} STREQUAL "raspberrypi5")
++  message(STATUS "Using config & debug file for raspberrypi5")
++  install(FILES ./raspberrypi5/gst_debug.conf DESTINATION /etc/g-media-pipeline)
++  install(FILES ./raspberrypi5/gst_elements.conf DESTINATION /etc/g-media-pipeline)
+ elseif (${WEBOS_TARGET_MACHINE} STREQUAL "qemux86" OR ${WEBOS_TARGET_MACHINE} STREQUAL "qemux86-64")
+   message(STATUS "Using config & debug file for qemux86")
+   install(FILES ./qemux86/gst_debug.conf DESTINATION /etc/g-media-pipeline)
+diff --git a/src/player/raspberrypi5/gst_debug.conf b/src/player/raspberrypi5/gst_debug.conf
+new file mode 100644
+index 0000000..7345ee7
+--- /dev/null
++++ b/src/player/raspberrypi5/gst_debug.conf
+@@ -0,0 +1,11 @@
++{
++    "license" : "Copyright (c) 2018-2019 LG Electronics, Inc. Licensed under the Apache License, Version 2.0 (the \"License\");  you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0 ss required by applicable law or agreed to in writing, software distributed under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License. SPDX-License-Identifier: Apache-2.0",
++
++    "gst_debug" : [
++        {
++            "GST_DEBUG" : "",
++            "GST_DEBUG_FILE" : "/tmp/gst.log",
++            "GST_DEBUG_DUMP_DOT_DIR" : "/tmp"
++        }
++    ]
++}
+diff --git a/src/player/raspberrypi5/gst_elements.conf b/src/player/raspberrypi5/gst_elements.conf
+new file mode 100644
+index 0000000..0d397fa
+--- /dev/null
++++ b/src/player/raspberrypi5/gst_elements.conf
+@@ -0,0 +1,53 @@
++{
++    "license" : "Copyright (c) 2018-2021 LG Electronics, Inc. Licensed under the Apache License, Version 2.0 (the \"License\");  you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0 ss required by applicable law or agreed to in writing, software distributed under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License. SPDX-License-Identifier: Apache-2.0",
++    "platform" : "Raspberry Pi 5",
++    "use_audio" : 1,
++    "gst_elements" : [
++        {
++            "audio-sink" : {"name" : "pulsesink",
++                "device" : [ "default1",
++                             "default2"]
++            },
++            "video-sink" : {"name" : "waylandsink"},
++            "video-converter" : ""
++        },
++        {
++            "audio-sink" : {"name" : "pulsesink",
++                "device" : [ "default1",
++                             "default2"]
++            },
++            "video-sink" : {"name" : "waylandsink"},
++            "video-converter" : "",
++            "video-queue" : {"name" : ""},
++
++            "audio-codec-aac" : {"name" : "avdec_aac"},
++            "audio-codec-mp3" : {"name" : ""},
++            "audio-codec-pcm" : {"name" : "adpcmdec"},
++            "audio-codec-vorbis" : {"name" : ""},
++            "audio-codec-flac" : {"name" : ""},
++            "audio-codec-amr_nb" : {"name" : ""},
++            "audio-codec-amr_wb" : {"name" : ""},
++            "audio-codec-pcm_mulaw" : {"name" : ""},
++            "audio-codec-gsm_ms" : {"name" : ""},
++            "audio-codec-pcm_s16be" : {"name" : ""},
++            "audio-codec-pcm_s24be" : {"name" : ""},
++            "audio-codec-opus" : {"name" : ""},
++            "audio-codec-eac3" : {"name" : "avdec_ac3"},
++            "audio-codec-pcm_alaw" : {"name" : ""},
++            "audio-codec-alac" : {"name" : ""},
++            "audio-codec-ac3" : {"name" : "avdec_ac3"},
++            "audio-codec-dts" : {"name" : "avdec_dca"},
++
++            "video-codec-h264" : {"name" : "avdec_h264"},
++
++            "video-codec-vc1" : {"name" : "omxvc1dec"},
++            "video-codec-mpeg2" : {"name" : ""},
++            "video-codec-mpeg4" : {"name" : ""},
++            "video-codec-theora" : {"name" : ""},
++            "video-codec-vp8" : {"name" : "avdec_vp8"},
++            "video-codec-vp9" : {"name" : "avdec_vp9"},
++            "video-codec-h265" : {"name" : "avdec_h265"},
++            "video-codec-mjpeg" : {"name" : ""}
++        }
++    ]
++}

@@ -31,3 +31,6 @@ BBCLASSEXTEND = "native"
 
 # CMake 4 rejects the old cmake_minimum_required of this project
 EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+
+# The tests are not packaged and do not build with current gtest and GCC
+EXTRA_OECMAKE:append:class-target = " -DBUILD_TESTING:BOOL=false"
