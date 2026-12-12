@@ -46,3 +46,5 @@ do_install:append:raspberrypi4 () {
 }
 
 FILES:${PN}:append:raspberrypi4 = " ${sysconfdir}/modprobe.d/*"
+
+SRC_URI += "file://0001-main-drop-stale-declaration-of-initialize_wifi_ls2_c.patch"

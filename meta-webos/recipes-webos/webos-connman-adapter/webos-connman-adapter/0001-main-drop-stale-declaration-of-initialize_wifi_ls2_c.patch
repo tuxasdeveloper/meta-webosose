@@ -1,0 +1,19 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] main: drop stale declaration of initialize_wifi_ls2_calls
+
+wifi_service.h declares it with its arguments. In C23 the local
+"int f();" means no arguments and conflicts with that.
+
+Upstream-Status: Pending
+---
+--- a/src/main.c
++++ b/src/main.c
+@@ -39,8 +39,6 @@
+ 
+ static GMainLoop *mainloop = NULL;
+ 
+-int initialize_wifi_ls2_calls();
+-
+ /**
+  * Our PmLogLib logging context
+  */
