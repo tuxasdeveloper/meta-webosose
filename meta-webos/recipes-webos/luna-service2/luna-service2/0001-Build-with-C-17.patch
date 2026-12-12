@@ -1,0 +1,110 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] Build with C++17
+
+Current gtest requires C++17, which the unit tests are built with when ptest is
+enabled. C++17 makes noexcept part of the function type, which std::function
+does not accept, so drop it from those signatures.
+
+Upstream-Status: Pending
+
+---
+diff --git a/src/examples/cpp/CMakeLists.txt b/src/examples/cpp/CMakeLists.txt
+index d9f88ca..0d5f089 100644
+--- a/src/examples/cpp/CMakeLists.txt
++++ b/src/examples/cpp/CMakeLists.txt
+@@ -25,7 +25,7 @@ pkg_check_modules(LS2++ REQUIRED luna-service2++>=3)
+ include_directories(${LS2++_INCLUDE_DIRS})
+ webos_add_compiler_flags(ALL ${LS2++_CFLAGS})
+ 
+-webos_add_compiler_flags(ALL -std=c++14 -Wall)
++webos_add_compiler_flags(ALL -std=c++17 -Wall)
+ 
+ webos_include_install_paths()
+ 
+diff --git a/src/libluna-service2++/CMakeLists.txt b/src/libluna-service2++/CMakeLists.txt
+index bd8a512..0ad1418 100644
+--- a/src/libluna-service2++/CMakeLists.txt
++++ b/src/libluna-service2++/CMakeLists.txt
+@@ -41,7 +41,7 @@ set(HEADERS
+ 
+ include_directories(${PUBLIC_INCLUDES}/luna-service2++)
+ 
+-webos_add_compiler_flags(ALL -Wall -std=c++14)
++webos_add_compiler_flags(ALL -Wall -std=c++17)
+ 
+ add_library(${PROJECT_NAME} SHARED ${SOURCES} ${HEADERS})
+ target_link_libraries(${PROJECT_NAME} luna-service2 ${PBNJSON_CXX_LIBRARIES})
+diff --git a/src/ls-hubd/CMakeLists.txt b/src/ls-hubd/CMakeLists.txt
+index 8cfb935..16ea40c 100644
+--- a/src/ls-hubd/CMakeLists.txt
++++ b/src/ls-hubd/CMakeLists.txt
+@@ -45,7 +45,7 @@ set(PROJECT_SOURCES
+     service_map.cpp
+     )
+ 
+-webos_add_compiler_flags(ALL --std=c++14)
++webos_add_compiler_flags(ALL --std=c++17)
+ 
+ # The following definitions avoid the need to configure any source files
+ add_definitions(-DDEFAULT_MONITOR_EXE_PATH="${WEBOS_INSTALL_SBINDIR}/ls-monitor")
+diff --git a/src/ls-hubd/file_parser.cpp b/src/ls-hubd/file_parser.cpp
+index 2f094e0..dd41086 100644
+--- a/src/ls-hubd/file_parser.cpp
++++ b/src/ls-hubd/file_parser.cpp
+@@ -570,7 +570,7 @@ namespace {
+     /// JSON expected to match that schema. Otherwise behavior is undefined.
+     class JParseKeyedStrArrays
+     {
+-        typedef std::function<void(const std::string &, pbnjson::JInput) noexcept> handler_type;
++        typedef std::function<void(const std::string &, pbnjson::JInput)> handler_type;
+ 
+         bool have_key = false;
+         handler_type handler;
+diff --git a/src/ls-hubd/performance/benchmark_time.hpp b/src/ls-hubd/performance/benchmark_time.hpp
+index a9632ee..117a8ac 100644
+--- a/src/ls-hubd/performance/benchmark_time.hpp
++++ b/src/ls-hubd/performance/benchmark_time.hpp
+@@ -67,7 +67,7 @@ namespace {
+     ///
+     /// @param func - benchmarkable function
+     /// @param cycles - amount of cycles to pass into it
+-    inline MeasuredTime measureTime(std::function<void(size_t n) noexcept> func, size_t cycles) noexcept
++    inline MeasuredTime measureTime(std::function<void(size_t n)> func, size_t cycles) noexcept
+     {
+         auto timeStart = stop_watch::now();
+         auto cpuTimeStart = CPUTime::now();
+@@ -93,7 +93,7 @@ namespace {
+     ///
+     /// @param func - benchmarkable function that accepts amount of cycles to run for
+     /// @param timeLimit - lower bound on how long the benchmarking process should take
+-    inline std::vector<MeasuredTime> benchmarkTime(std::function<void(size_t n) noexcept> func, stop_watch::duration timeLimit) noexcept
++    inline std::vector<MeasuredTime> benchmarkTime(std::function<void(size_t n)> func, stop_watch::duration timeLimit) noexcept
+     {
+         // The amount of time a benchmark must run for in order for us to have some trust in the raw measurement.
+         constexpr auto threshold = std::chrono::milliseconds{30};
+diff --git a/src/ls-monitor/CMakeLists.txt b/src/ls-monitor/CMakeLists.txt
+index d774146..a681d32 100644
+--- a/src/ls-monitor/CMakeLists.txt
++++ b/src/ls-monitor/CMakeLists.txt
+@@ -22,7 +22,7 @@ set(PROJECT_SOURCES
+     json_output.cpp
+     )
+ 
+-webos_add_compiler_flags(ALL --std=c++14)
++webos_add_compiler_flags(ALL --std=c++17)
+ 
+ if (NOT DEFINED WEBOS_TARGET_MACHINE_IMPL OR WEBOS_TARGET_MACHINE_IMPL STREQUAL guest)
+ 	add_definitions(-DPID_DIR="/tmp")
+diff --git a/src/luna-send/CMakeLists.txt b/src/luna-send/CMakeLists.txt
+index 2577ff9..6fb96a7 100644
+--- a/src/luna-send/CMakeLists.txt
++++ b/src/luna-send/CMakeLists.txt
+@@ -16,7 +16,7 @@
+ 
+ project(luna-send)
+ 
+-webos_add_compiler_flags(ALL --std=c++14)
++webos_add_compiler_flags(ALL --std=c++17)
+ 
+ add_executable(${PROJECT_NAME} luna-send.cpp)
+ target_link_libraries(${PROJECT_NAME} ${CMAKE_PROJECT_NAME})

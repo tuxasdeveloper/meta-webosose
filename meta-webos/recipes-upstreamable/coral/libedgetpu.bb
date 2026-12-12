@@ -75,7 +75,7 @@ WARN_QA:append = " buildpaths"
 # GCC 15 no longer includes <cstdint> indirectly
 CXXFLAGS += "--include=cstdint"
 
-# gold is not built by default any more
+# gold is not built by default any more, and abseil no longer has bad_optional_access
 do_configure:prepend() {
-    sed -i '/-fuse-ld=gold/d' ${S}/makefile_build/Makefile
+    sed -i -e '/-fuse-ld=gold/d' -e '/-labsl_bad_optional_access/d' ${S}/makefile_build/Makefile
 }
