@@ -28,3 +28,12 @@ inherit webos_distro_variant_dep
 
 SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
 
+
+SRC_URI += "file://0001-Port-to-fluent-bit-5.patch"
+
+# headers of libraries that fluent-bit's plugin headers include
+DEPENDS += "nghttp2 c-ares xxhash"
+
+# fluent-bit's plugin headers are written for C17 and are not strict C++
+CFLAGS += "-std=gnu17 -I=${includedir}/monkey"
+CXXFLAGS += "-fpermissive -I=${includedir}/monkey"

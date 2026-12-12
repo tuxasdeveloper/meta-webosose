@@ -1,0 +1,91 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] Port to fluent-bit 5
+
+- output flush callbacks take struct flb_event_chunk
+- the filter callback also gets the input instance
+- flb_input_chunk_append_raw() is replaced by flb_input_log_append()
+- include mpack.h before the extern "C" block, it has C++ overloads
+
+Upstream-Status: Pending
+---
+--- a/plugins/common/FluentBit.h
++++ b/plugins/common/FluentBit.h
+@@ -17,6 +17,9 @@
+ #ifndef FLUENTBIT_H_
+ #define FLUENTBIT_H_
+ 
++// declares C++ overloads, so it must be seen before the extern "C" block
++#include <mpack/mpack.h>
++
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+@@ -24,6 +27,7 @@
+ #include <fluent-bit.h>
+ #include <fluent-bit/flb_error.h>
+ #include <fluent-bit/flb_filter_plugin.h>
++#include <fluent-bit/flb_input_log.h>
+ #include <fluent-bit/flb_input_plugin.h>
+ #include <fluent-bit/flb_kv.h>
+ #include <fluent-bit/flb_log.h>
+--- a/plugins/filter_webos_systemd/webos_systemd.c
++++ b/plugins/filter_webos_systemd/webos_systemd.c
+@@ -34,7 +34,7 @@
+     return exitWebOSSystemdFilter(data, config);
+ }
+ 
+-static int cb_webos_systemd_filter(const void *data, size_t bytes, const char *tag, int tag_len, void **out_buf, size_t *out_size, struct flb_filter_instance *instance, void *context, struct flb_config *config)
++static int cb_webos_systemd_filter(const void *data, size_t bytes, const char *tag, int tag_len, void **out_buf, size_t *out_size, struct flb_filter_instance *instance, struct flb_input_instance *ins, void *context, struct flb_config *config)
+ {
+     return filterWebOSSystemd(data, bytes, tag, tag_len, out_buf, out_size, instance, context, config);
+ }
+--- a/plugins/in_bugreport/BugreportHandler.cpp
++++ b/plugins/in_bugreport/BugreportHandler.cpp
+@@ -219,7 +219,7 @@
+         flb_pack_time_now(&packer);
+         MSGPackUtil::putValue(&packer, "", json);
+ 
+-        flb_input_chunk_append_raw(ins, NULL, 0, sbuffer.data, sbuffer.size);
++        flb_input_log_append(ins, NULL, 0, sbuffer.data, sbuffer.size);
+         msgpack_sbuffer_destroy(&sbuffer);
+         flb_free((void*)message);
+     }
+--- a/plugins/in_crashinfo/CrashinfoHandler.cpp
++++ b/plugins/in_crashinfo/CrashinfoHandler.cpp
+@@ -431,7 +431,7 @@
+     }
+ 
+     // flush to fluentbit
+-    flb_input_chunk_append_raw(ins, NULL, 0, mp_sbuf.data, mp_sbuf.size);
++    flb_input_log_append(ins, NULL, 0, mp_sbuf.data, mp_sbuf.size);
+     msgpack_sbuffer_destroy(&mp_sbuf);
+ 
+     return 0;
+--- a/plugins/out_crashinfo/crashinfo.c
++++ b/plugins/out_crashinfo/crashinfo.c
+@@ -29,9 +29,9 @@
+     return initOutCrashinfoHandler(ins, config, data);
+ }
+ 
+-static void cb_crashinfo_flush(const void *data, size_t bytes, const char *tag, int tag_len, struct flb_input_instance *ins, void *context, struct flb_config *config)
++static void cb_crashinfo_flush(struct flb_event_chunk *event_chunk, struct flb_output_flush *out_flush, struct flb_input_instance *ins, void *context, struct flb_config *config)
+ {
+-    flushOutCrashinfo(data, bytes, tag, tag_len, ins, context, config);
++    flushOutCrashinfo(event_chunk->data, event_chunk->size, event_chunk->tag, flb_sds_len(event_chunk->tag), ins, context, config);
+ }
+ 
+ static int cb_crashinfo_exit(void *data, struct flb_config *config)
+--- a/plugins/out_jira/jira.c
++++ b/plugins/out_jira/jira.c
+@@ -29,9 +29,9 @@
+     return initJiraHandler(ins, config, data);
+ }
+ 
+-static void cb_jira_flush(const void *data, size_t bytes, const char *tag, int tag_len, struct flb_input_instance *ins, void *context, struct flb_config *config)
++static void cb_jira_flush(struct flb_event_chunk *event_chunk, struct flb_output_flush *out_flush, struct flb_input_instance *ins, void *context, struct flb_config *config)
+ {
+-    flushJira(data, bytes, tag, tag_len, ins, context, config);
++    flushJira(event_chunk->data, event_chunk->size, event_chunk->tag, flb_sds_len(event_chunk->tag), ins, context, config);
+ }
+ 
+ static int cb_jira_exit(void *data, struct flb_config *config)
