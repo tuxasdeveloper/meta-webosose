@@ -1,0 +1,23 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] calculator: build for raspberrypi5
+
+Use the raspberrypi4 resource tables as a placeholder. They do not describe the
+raspberrypi5 video hardware and need to be replaced with real values.
+
+Upstream-Status: Pending
+
+---
+diff --git a/calculator/CMakeLists.txt b/calculator/CMakeLists.txt
+index 8a2dcca..f84d0f1 100644
+--- a/calculator/CMakeLists.txt
++++ b/calculator/CMakeLists.txt
+@@ -53,7 +53,8 @@ if(${WEBOS_TARGET_MACHINE} STREQUAL "raspberrypi3" OR ${WEBOS_TARGET_MACHINE} ST
+   set(VENC_RESOURCE_HEADER ${CMAKE_CURRENT_BINARY_DIR}/venc_resources_raspberrypi3.h)
+   set(DISP_RESOURCE_HEADER ${CMAKE_CURRENT_BINARY_DIR}/disp_resources_raspberrypi3.h)
+ 
+-elseif(${WEBOS_TARGET_MACHINE} STREQUAL "raspberrypi4" OR ${WEBOS_TARGET_MACHINE} STREQUAL "raspberrypi4-64")
++elseif(${WEBOS_TARGET_MACHINE} STREQUAL "raspberrypi4" OR ${WEBOS_TARGET_MACHINE} STREQUAL "raspberrypi4-64"
++    OR ${WEBOS_TARGET_MACHINE} STREQUAL "raspberrypi5")
+   message("Build resource calculator for raspberrypi4")
+ 
+   add_definitions(-DPLATFORM_RASPBERRYPI4)

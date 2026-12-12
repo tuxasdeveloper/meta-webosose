@@ -23,7 +23,12 @@ inherit webos_pkgconfig
 inherit webos_machine_dep
 inherit webos_public_repo
 
-SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
+# media-resource-calculator-clang requires this file, so look for patches next to it
+FILESEXTRAPATHS:prepend := "${THISDIR}/media-resource-calculator:"
+
+SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
+    file://0001-calculator-build-for-raspberrypi5.patch \
+"
 
 # Since submissions 47 this isn't usable for any other MACHINE than
 # raspberrypi3
