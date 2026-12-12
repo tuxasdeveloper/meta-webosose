@@ -8,15 +8,20 @@ require gstreamer1.0-plugins-webosrs.inc
 PR = "${INC_PR}.2"
 
 PACKAGECONFIG = "unifiedsinkbin"
-PACKAGECONFIG[unifieddecodebin] = '--cfg feature=\"unifieddecodebin\"'
-PACKAGECONFIG[unifiedsinkbin] = '--cfg feature=\"unifiedsinkbin\"'
+PACKAGECONFIG[unifieddecodebin] = ""
+PACKAGECONFIG[unifiedsinkbin] = ""
 
 VIDEOSINK ?= "waylandsink"
 PACKAGECONFIG:append = " ${VIDEOSINK}"
-PACKAGECONFIG[waylandsink] = '--cfg feature=\"waylandsink\"'
+PACKAGECONFIG[waylandsink] = ""
 
 VIDEOCONVERT ?= "videoconvert"
 PACKAGECONFIG:append = " ${VIDEOCONVERT}"
-PACKAGECONFIG[videoconvert] = '--cfg feature=\"videoconvert\"'
+PACKAGECONFIG[videoconvert] = ""
 
-RUSTFLAGS:append = " ${PACKAGECONFIG_CONFARGS}"
+# cargo.bbclass also passes PACKAGECONFIG_CONFARGS to "cargo build", which has
+# no --cfg option, so build the rustc options from PACKAGECONFIG instead
+def webosrs_cfg_flags(d):
+    return ' '.join('--cfg feature=\\"%s\\"' % f for f in (d.getVar('PACKAGECONFIG') or '').split())
+
+RUSTFLAGS:append = " ${@webosrs_cfg_flags(d)}"
