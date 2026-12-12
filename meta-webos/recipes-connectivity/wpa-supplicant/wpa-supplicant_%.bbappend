@@ -6,6 +6,7 @@ FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
 
 SRC_URI += " \
     file://0001-Add-p2p-changes.patch \
+    file://0002-Fix-build-of-webOS-P2P-changes-on-2.11.patch \
 "
 # Replace the wpa_supplicant.service from wpa-supplicant source with our own version (for some unknown reason)
 SYSTEMD_SERVICE:${PN}:remove = "wpa_supplicant.service"

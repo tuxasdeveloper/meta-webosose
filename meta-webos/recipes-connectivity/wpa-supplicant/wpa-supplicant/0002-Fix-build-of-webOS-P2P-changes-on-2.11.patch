@@ -1,0 +1,47 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] Fix build of webOS P2P changes on 2.11
+
+wpas_dbus_signal_p2p_peer_joined_with_ip() was only declared, with
+the wrong arguments, for builds without D-Bus, and the SignalInfo
+getter used struct wpa_signal_info members that have moved into data.
+
+Upstream-Status: Inappropriate [webOS specific]
+---
+--- a/wpa_supplicant/dbus/dbus_new.h
++++ b/wpa_supplicant/dbus/dbus_new.h
+@@ -242,6 +242,10 @@
+ 				      const u8 *tlvs, size_t tlvs_len);
+ void wpas_dbus_signal_p2p_peer_joined(struct wpa_supplicant *wpa_s,
+ 				const u8 *member, const u8 *p2p_dev_addr);
++void wpas_dbus_signal_p2p_peer_joined_with_ip(struct wpa_supplicant *wpa_s,
++					      const u8 *peer_addr,
++					      const char *ip_addr,
++					      const u8 *p2p_dev_addr);
+ void wpas_dbus_signal_p2p_wps_failed(struct wpa_supplicant *wpa_s,
+ 				     struct wps_event_fail *fail);
+ void wpas_dbus_signal_certification(struct wpa_supplicant *wpa_s,
+@@ -540,7 +544,8 @@
+ 
+ static inline void
+ wpas_dbus_signal_p2p_peer_joined_with_ip(struct wpa_supplicant *wpa_s,
+-				 const u8 *member, const u8 *p2p_dev_addr)
++				 const u8 *member, const char *ip_addr,
++				 const u8 *p2p_dev_addr)
+ {
+ }
+ 
+--- a/wpa_supplicant/dbus/dbus_new_handlers.c
++++ b/wpa_supplicant/dbus/dbus_new_handlers.c
+@@ -3777,10 +3777,10 @@
+ 	    !wpa_dbus_dict_open_write(&variant_iter, &dict_iter))
+ 		goto err_no_mem;
+ 
+-	if (!wpa_dbus_dict_append_uint32(&dict_iter, "RSSI", si.current_signal))
++	if (!wpa_dbus_dict_append_uint32(&dict_iter, "RSSI", si.data.signal))
+ 		goto err_no_mem;
+ 
+-	if (!wpa_dbus_dict_append_uint32(&dict_iter, "LinkSpeed", si.current_txrate / 1000))
++	if (!wpa_dbus_dict_append_uint32(&dict_iter, "LinkSpeed", si.data.current_tx_rate / 1000))
+ 		goto err_no_mem;
+ 
+ 	if (!wpa_dbus_dict_append_uint32(&dict_iter, "Noise", si.current_noise))
