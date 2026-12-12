@@ -39,4 +39,7 @@ EXTRA_OECMAKE = " \
 # xtensor is a header only C++ library, so the main package will be empty.
 RDEPENDS:${PN}-dev = ""
 
+# CMake 4 rejects the old cmake_minimum_required of these projects
+EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+
 BBCLASSEXTEND = "native nativesdk"
