@@ -118,6 +118,9 @@ EXTRA_OECMAKE += " \
 
 EXTRA_OECMAKE += "-DBUILD_SHARED_LIBS=ON"
 
+# The bundled clog and other sub-projects ask for CMake < 3.5, which CMake 4 rejects
+EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+
 SOLIBS = ".so*"
 FILES_SOLIBSDEV = ""
 

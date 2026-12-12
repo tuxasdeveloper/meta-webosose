@@ -23,8 +23,8 @@ SNOWBOY_ARCH:aarch64 = "aarch64-ubuntu1604"
 SNOWBOY_ARCH:x86-64 = "ubuntu64"
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
-SRC_URI += "file://snowboy.pc.in;subdir=git \
-   file://CMakeLists.txt;subdir=git \
+SRC_URI += "file://snowboy.pc.in;subdir=${BP} \
+   file://CMakeLists.txt;subdir=${BP} \
 "
 
 INSANE_SKIP:${PN} += "textrel"
