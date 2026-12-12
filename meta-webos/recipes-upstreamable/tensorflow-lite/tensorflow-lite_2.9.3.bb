@@ -7,6 +7,8 @@ SRC_URI += " \
 "
 
 EXTRA_OECMAKE += "-DBUILD_SHARED_LIBS=ON"
+# Bundled flatbuffers and others ask for CMake < 3.5, which CMake 4 rejects
+EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
 
 AIF_INSTALL_DIR = "${datadir}/aif"
 
