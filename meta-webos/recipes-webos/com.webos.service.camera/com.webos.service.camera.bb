@@ -23,3 +23,5 @@ WEBOS_SYSTEMD_SCRIPT = "camera-registry.sh"
 # To scan the plugins used by the camera service in /usr/lib/camera.
 FILES:${PN}-dev += "${libdir}/camera/lib*${SOLIBSDEV}"
 FILES:${PN} += "${libdir}/camera/lib*${SOLIBS}"
+
+SRC_URI += "file://0001-plugin_interface-don-t-redeclare-basename.patch"

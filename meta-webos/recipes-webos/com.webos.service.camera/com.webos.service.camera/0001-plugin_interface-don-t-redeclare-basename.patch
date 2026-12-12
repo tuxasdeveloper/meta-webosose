@@ -1,0 +1,26 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] plugin_interface: don't redeclare basename()
+
+glibc already declares basename() as noexcept when string.h is
+included, so this definition fails with -Werror. Rename it.
+
+Upstream-Status: Pending
+---
+--- a/include/public/camera/plugin/plugin_interface.hpp
++++ b/include/public/camera/plugin/plugin_interface.hpp
+@@ -5,13 +5,13 @@
+ #include <string>
+ #include <vector>
+ 
+-inline const char *basename(const char *path)
++inline const char *camera_basename(const char *path)
+ {
+     const char *cp = strrchr(path, '/');
+     return (cp ? cp + 1 : path);
+ }
+ 
+-#define __FILENAME__ (basename(__FILE__))
++#define __FILENAME__ (camera_basename(__FILE__))
+ 
+ /**
+  * IFeature:
