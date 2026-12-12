@@ -9,7 +9,10 @@ LIC_FILES_CHKSUM = " \
 inherit cargo
 inherit pkgconfig
 
-SRC_URI += "git://github.com/solana-labs/solana-program-library.git;protocol=https;branch=master"
+SRC_URI += " \
+    git://github.com/solana-labs/solana-program-library.git;protocol=https;branch=master \
+    file://0001-Cargo.lock-update-wasm-bindgen-to-0.2.92.patch \
+"
 # one commit after tag token-cli-v2.1.1
 SRCREV = "8177a4d9e29c8df408ac9499edea5290bddf2311"
 PV = "2.1.1"

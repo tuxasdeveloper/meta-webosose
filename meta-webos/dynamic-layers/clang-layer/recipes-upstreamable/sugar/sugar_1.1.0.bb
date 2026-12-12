@@ -9,7 +9,10 @@ LIC_FILES_CHKSUM = " \
 inherit cargo
 inherit pkgconfig
 
-SRC_URI = "git://github.com/metaplex-foundation/sugar.git;protocol=https;branch=main"
+SRC_URI = " \
+    git://github.com/metaplex-foundation/sugar.git;protocol=https;branch=main \
+    file://0001-Cargo.lock-update-wasm-bindgen-to-0.2.92.patch \
+"
 SRCREV = "a76d8e90225ed6bc05725667021203dd93e1a777"
 require ${BPN}-crates.inc
 

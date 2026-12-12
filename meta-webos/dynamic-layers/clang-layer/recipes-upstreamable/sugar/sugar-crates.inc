@@ -47,8 +47,8 @@ SRC_URI += " \
     crate://crates.io/bitvec/0.20.4 \
     crate://crates.io/bitvec/1.0.1 \
     crate://crates.io/blake3/1.3.1 \
-    crate://crates.io/block-buffer/0.9.0 \
     crate://crates.io/block-buffer/0.10.2 \
+    crate://crates.io/block-buffer/0.9.0 \
     crate://crates.io/block-padding/0.2.1 \
     crate://crates.io/borsh/0.9.3 \
     crate://crates.io/borsh-derive/0.9.3 \
@@ -93,9 +93,9 @@ SRC_URI += " \
     crate://crates.io/crunchy/0.2.2 \
     crate://crates.io/crypto-bigint/0.3.2 \
     crate://crates.io/crypto-common/0.1.6 \
+    crate://crates.io/crypto-mac/0.11.1 \
     crate://crates.io/crypto-mac/0.8.0 \
     crate://crates.io/crypto-mac/0.9.1 \
-    crate://crates.io/crypto-mac/0.11.1 \
     crate://crates.io/ctrlc/3.2.2 \
     crate://crates.io/curve25519-dalek/3.2.0 \
     crate://crates.io/darling/0.12.4 \
@@ -110,10 +110,10 @@ SRC_URI += " \
     crate://crates.io/derive_builder_core/0.10.2 \
     crate://crates.io/derive_builder_macro/0.10.2 \
     crate://crates.io/derive_more/0.99.17 \
-    crate://crates.io/dialoguer/0.9.0 \
     crate://crates.io/dialoguer/0.10.2 \
-    crate://crates.io/digest/0.9.0 \
+    crate://crates.io/dialoguer/0.9.0 \
     crate://crates.io/digest/0.10.3 \
+    crate://crates.io/digest/0.9.0 \
     crate://crates.io/dir-diff/0.3.2 \
     crate://crates.io/dirs/4.0.0 \
     crate://crates.io/dirs-next/2.0.0 \
@@ -172,10 +172,10 @@ SRC_URI += " \
     crate://crates.io/hermit-abi/0.1.19 \
     crate://crates.io/hex/0.4.3 \
     crate://crates.io/hidapi/1.4.1 \
-    crate://crates.io/hmac/0.8.1 \
-    crate://crates.io/hmac/0.9.0 \
     crate://crates.io/hmac/0.11.0 \
     crate://crates.io/hmac/0.12.1 \
+    crate://crates.io/hmac/0.8.1 \
+    crate://crates.io/hmac/0.9.0 \
     crate://crates.io/hmac-drbg/0.3.0 \
     crate://crates.io/http/0.2.8 \
     crate://crates.io/http-body/0.4.5 \
@@ -292,12 +292,12 @@ SRC_URI += " \
     crate://crates.io/proc-macro-error-attr/1.0.4 \
     crate://crates.io/proc-macro-hack/0.5.19 \
     crate://crates.io/proc-macro2/0.4.30 \
-    crate://crates.io/proc-macro2/1.0.43 \
+    crate://crates.io/proc-macro2/1.0.107 \
     crate://crates.io/proc-macro2-diagnostics/0.9.1 \
     crate://crates.io/qstring/0.7.2 \
     crate://crates.io/quick-xml/0.22.0 \
     crate://crates.io/quote/0.6.13 \
-    crate://crates.io/quote/1.0.21 \
+    crate://crates.io/quote/1.0.47 \
     crate://crates.io/radium/0.6.2 \
     crate://crates.io/radium/0.7.0 \
     crate://crates.io/rand/0.7.3 \
@@ -350,10 +350,10 @@ SRC_URI += " \
     crate://crates.io/serde_json/1.0.83 \
     crate://crates.io/serde_urlencoded/0.7.1 \
     crate://crates.io/serde_yaml/0.8.26 \
-    crate://crates.io/sha-1/0.9.8 \
     crate://crates.io/sha-1/0.10.0 \
-    crate://crates.io/sha2/0.9.9 \
+    crate://crates.io/sha-1/0.9.8 \
     crate://crates.io/sha2/0.10.2 \
+    crate://crates.io/sha2/0.9.9 \
     crate://crates.io/sha3/0.9.1 \
     crate://crates.io/shank/0.0.4 \
     crate://crates.io/shank_macro/0.0.4 \
@@ -405,14 +405,15 @@ SRC_URI += " \
     crate://crates.io/spl-token/3.2.0 \
     crate://crates.io/stable_deref_trait/1.2.0 \
     crate://crates.io/static_assertions/1.1.0 \
-    crate://crates.io/strsim/0.8.0 \
     crate://crates.io/strsim/0.10.0 \
+    crate://crates.io/strsim/0.8.0 \
     crate://crates.io/strum/0.18.0 \
     crate://crates.io/strum_macros/0.18.0 \
     crate://crates.io/subtle/2.4.1 \
     crate://crates.io/symlink/0.1.0 \
     crate://crates.io/syn/0.15.44 \
     crate://crates.io/syn/1.0.99 \
+    crate://crates.io/syn/2.0.119 \
     crate://crates.io/synstructure/0.12.6 \
     crate://crates.io/tap/1.0.1 \
     crate://crates.io/tar/0.4.38 \
@@ -470,15 +471,15 @@ SRC_URI += " \
     crate://crates.io/version_check/0.9.4 \
     crate://crates.io/walkdir/2.3.2 \
     crate://crates.io/want/0.3.0 \
-    crate://crates.io/wasi/0.9.0+wasi-snapshot-preview1 \
     crate://crates.io/wasi/0.10.0+wasi-snapshot-preview1 \
     crate://crates.io/wasi/0.11.0+wasi-snapshot-preview1 \
-    crate://crates.io/wasm-bindgen/0.2.82 \
-    crate://crates.io/wasm-bindgen-backend/0.2.82 \
+    crate://crates.io/wasi/0.9.0+wasi-snapshot-preview1 \
+    crate://crates.io/wasm-bindgen/0.2.92 \
+    crate://crates.io/wasm-bindgen-backend/0.2.92 \
     crate://crates.io/wasm-bindgen-futures/0.4.32 \
-    crate://crates.io/wasm-bindgen-macro/0.2.82 \
-    crate://crates.io/wasm-bindgen-macro-support/0.2.82 \
-    crate://crates.io/wasm-bindgen-shared/0.2.82 \
+    crate://crates.io/wasm-bindgen-macro/0.2.92 \
+    crate://crates.io/wasm-bindgen-macro-support/0.2.92 \
+    crate://crates.io/wasm-bindgen-shared/0.2.92 \
     crate://crates.io/web-sys/0.3.59 \
     crate://crates.io/web3/0.18.0 \
     crate://crates.io/web3-async-native-tls/0.4.0 \
@@ -989,6 +990,14 @@ SRC_URI[wasm-bindgen-futures-0.4.32.sha256sum] = "fa76fb221a1f8acddf5b54ace85912
 SRC_URI[wasm-bindgen-macro-0.2.82.sha256sum] = "b260f13d3012071dfb1512849c033b1925038373aea48ced3012c09df952c602"
 SRC_URI[wasm-bindgen-macro-support-0.2.82.sha256sum] = "5be8e654bdd9b79216c2929ab90721aa82faf65c48cdf08bdc4e7f51357b80da"
 SRC_URI[wasm-bindgen-shared-0.2.82.sha256sum] = "6598dd0bd3c7d51095ff6531a5b23e02acdc81804e30d8f07afb77b7215a140a"
+SRC_URI[proc-macro2-1.0.107.sha256sum] = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
+SRC_URI[quote-1.0.47.sha256sum] = "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"
+SRC_URI[syn-2.0.119.sha256sum] = "872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297"
+SRC_URI[wasm-bindgen-0.2.92.sha256sum] = "4be2531df63900aeb2bca0daaaddec08491ee64ceecbee5076636a3b026795a8"
+SRC_URI[wasm-bindgen-backend-0.2.92.sha256sum] = "614d787b966d3989fa7bb98a654e369c762374fd3213d212cfc0251257e747da"
+SRC_URI[wasm-bindgen-macro-0.2.92.sha256sum] = "a1f8823de937b71b9460c0c34e25f3da88250760bec0ebac694b49997550d726"
+SRC_URI[wasm-bindgen-macro-support-0.2.92.sha256sum] = "e94f17b526d0a461a191c78ea52bbce64071ed5c04c9ffe424dcb38f74171bb7"
+SRC_URI[wasm-bindgen-shared-0.2.92.sha256sum] = "af190c94f2773fdb3729c55b007a722abb5384da03bc0986df4c289bf5567e96"
 SRC_URI[web-sys-0.3.59.sha256sum] = "ed055ab27f941423197eb86b2035720b1a3ce40504df082cac2ecc6ed73335a1"
 SRC_URI[web3-0.18.0.sha256sum] = "44f258e254752d210b84fe117b31f1e3cc9cbf04c0d747eb7f8cf7cf5e370f6d"
 SRC_URI[web3-async-native-tls-0.4.0.sha256sum] = "1f6d8d1636b2627fe63518d5a9b38a569405d9c9bc665c43c9c341de57227ebb"

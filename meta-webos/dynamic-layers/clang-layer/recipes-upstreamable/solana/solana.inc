@@ -10,7 +10,12 @@ inherit pkgconfig
 SRC_URI += "git://github.com/solana-labs/solana.git;protocol=https;nobranch=1 \
     file://0001-account_info.rs-Fix-build-with-rust-1.72-and-newer.patch \
     file://0002-cpi.rs-Fix-build-with-rust-1.77-and-newer.patch \
+    file://0003-Cargo.lock-update-wasm-bindgen-to-0.2.92.patch \
 "
+
+# Newer rustc denies this lint on code in solana-program itself
+RUSTFLAGS:append = " -A dangerous_implicit_autorefs"
+
 SRCREV = "05ffda9b16bfa9c784b22bbb0483f5a567373ae5"
 require solana-crates.inc
 
