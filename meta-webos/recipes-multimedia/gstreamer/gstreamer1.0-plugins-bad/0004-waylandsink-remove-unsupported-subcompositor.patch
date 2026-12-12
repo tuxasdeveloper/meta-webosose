@@ -69,5 +69,376 @@ index 443db24..21956ee 100644
    return TRUE;
  
  invalid_format:
+diff --git a/gst-libs/gst/wayland/gstwldisplay.c b/gst-libs/gst/wayland/gstwldisplay.c
+index cb14810..da043a9 100644
+--- a/gst-libs/gst/wayland/gstwldisplay.c
++++ b/gst-libs/gst/wayland/gstwldisplay.c
+@@ -728,7 +728,6 @@ gst_wl_display_new_existing (struct wl_display *display,
+   }
+ 
+   VERIFY_INTERFACE_EXISTS (compositor, "wl_compositor");
+-  VERIFY_INTERFACE_EXISTS (subcompositor, "wl_subcompositor");
+   VERIFY_INTERFACE_EXISTS (shm, "wl_shm");
+ 
+ #undef VERIFY_INTERFACE_EXISTS
+diff --git a/gst-libs/gst/wayland/gstwlwindow.c b/gst-libs/gst/wayland/gstwlwindow.c
+index 3c5c3cc..7699252 100644
+--- a/gst-libs/gst/wayland/gstwlwindow.c
++++ b/gst-libs/gst/wayland/gstwlwindow.c
+@@ -43,13 +43,8 @@ typedef struct _GstWlWindowPrivate
+   GMutex *render_lock;
+ 
+   GstWlDisplay *display;
+-  struct wl_surface *area_surface;
+-  struct wl_surface *area_surface_wrapper;
+-  struct wl_subsurface *area_subsurface;
+-  struct wp_viewport *area_viewport;
+   struct wl_surface *video_surface;
+   struct wl_surface *video_surface_wrapper;
+-  struct wl_subsurface *video_subsurface;
+   struct wp_viewport *video_viewport;
+   struct xdg_surface *xdg_surface;
+   struct xdg_toplevel *xdg_toplevel;
+@@ -84,10 +79,13 @@ typedef struct _GstWlWindowPrivate
+ 
+   gboolean force_aspect_ratio;
+ 
+-  /* when this is not set both the area_surface and the video_surface are not
++  /* when this is not set the video_surface is not
+    * visible and certain steps should be skipped */
+   gboolean is_area_surface_mapped;
+ 
++  /* FALSE when video_surface belongs to the application */
++  gboolean internal_surface;
++
+   GMutex window_lock;
+   GstWlBuffer *next_buffer;
+   GstVideoInfo *next_video_info;
+@@ -118,8 +116,6 @@ static void gst_wl_window_finalize (GObject * gobject);
+ 
+ static void gst_wl_window_update_geometry (GstWlWindow * self);
+ 
+-static void gst_wl_window_update_borders (GstWlWindow * self);
+-
+ static void gst_wl_window_commit_buffer (GstWlWindow * self,
+     GstWlBuffer * buffer);
+ 
+@@ -256,17 +252,8 @@ gst_wl_window_finalize (GObject * gobject)
+         (priv->color_representation_surface);
+ 
+   wl_proxy_wrapper_destroy (priv->video_surface_wrapper);
+-  wl_subsurface_destroy (priv->video_subsurface);
+-  wl_surface_destroy (priv->video_surface);
+-
+-  if (priv->area_subsurface)
+-    wl_subsurface_destroy (priv->area_subsurface);
+-
+-  if (priv->area_viewport)
+-    wp_viewport_destroy (priv->area_viewport);
+-
+-  wl_proxy_wrapper_destroy (priv->area_surface_wrapper);
+-  wl_surface_destroy (priv->area_surface);
++  if (priv->internal_surface)
++    wl_surface_destroy (priv->video_surface);
+ 
+   g_clear_object (&priv->display);
+ 
+@@ -274,7 +261,8 @@ gst_wl_window_finalize (GObject * gobject)
+ }
+ 
+ static GstWlWindow *
+-gst_wl_window_new_internal (GstWlDisplay * display, GMutex * render_lock)
++gst_wl_window_new_internal (GstWlDisplay * display,
++    struct wl_surface *surface, GMutex * render_lock)
+ {
+   GstWlWindow *self;
+   GstWlWindowPrivate *priv;
+@@ -291,28 +279,20 @@ gst_wl_window_new_internal (GstWlDisplay * display, GMutex * render_lock)
+   priv->force_aspect_ratio = TRUE;
+ 
+   compositor = gst_wl_display_get_compositor (display);
+-  priv->area_surface = wl_compositor_create_surface (compositor);
+-  priv->video_surface = wl_compositor_create_surface (compositor);
++  priv->video_surface = surface;
++  if (!priv->video_surface) {
++    priv->video_surface = wl_compositor_create_surface (compositor);
++    priv->internal_surface = TRUE;
++  }
+ 
+-  priv->area_surface_wrapper = wl_proxy_create_wrapper (priv->area_surface);
+   priv->video_surface_wrapper = wl_proxy_create_wrapper (priv->video_surface);
+ 
+   event_queue = gst_wl_display_get_event_queue (display);
+-  wl_proxy_set_queue ((struct wl_proxy *) priv->area_surface_wrapper,
+-      event_queue);
+   wl_proxy_set_queue ((struct wl_proxy *) priv->video_surface_wrapper,
+       event_queue);
+ 
+-  /* embed video_surface in area_surface */
+-  priv->video_subsurface =
+-      wl_subcompositor_get_subsurface (gst_wl_display_get_subcompositor
+-      (display), priv->video_surface, priv->area_surface);
+-  wl_subsurface_set_desync (priv->video_subsurface);
+-
+   viewporter = gst_wl_display_get_viewporter (display);
+   if (viewporter) {
+-    priv->area_viewport = wp_viewporter_get_viewport (viewporter,
+-        priv->area_surface);
+     priv->video_viewport = wp_viewporter_get_viewport (viewporter,
+         priv->video_surface);
+   }
+@@ -394,7 +374,7 @@ gst_wl_window_new_toplevel_full (GstWlDisplay * display,
+   struct xdg_wm_base *xdg_wm_base;
+   struct zwp_fullscreen_shell_v1 *fullscreen_shell;
+ 
+-  self = gst_wl_window_new_internal (display, render_lock);
++  self = gst_wl_window_new_internal (display, NULL, render_lock);
+   priv = gst_wl_window_get_instance_private (self);
+ 
+   xdg_wm_base = gst_wl_display_get_xdg_wm_base (display);
+@@ -406,7 +386,7 @@ gst_wl_window_new_toplevel_full (GstWlDisplay * display,
+ 
+     /* First create the XDG surface */
+     priv->xdg_surface = xdg_wm_base_get_xdg_surface (xdg_wm_base,
+-        priv->area_surface);
++        priv->video_surface);
+     if (!priv->xdg_surface) {
+       GST_ERROR_OBJECT (self, "Unable to get xdg_surface");
+       goto error;
+@@ -442,7 +422,7 @@ gst_wl_window_new_toplevel_full (GstWlDisplay * display,
+     GST_INFO_OBJECT (self, "Configured default rectangle to %ix%i",
+         priv->default_width, priv->default_height);
+ 
+-    wl_surface_commit (priv->area_surface);
++    wl_surface_commit (priv->video_surface);
+     wl_display_flush (gst_wl_display_get_display (display));
+ 
+     g_mutex_lock (&priv->configure_mutex);
+@@ -465,7 +445,7 @@ gst_wl_window_new_toplevel_full (GstWlDisplay * display,
+     }
+ 
+     zwp_fullscreen_shell_v1_present_surface (fullscreen_shell,
+-        priv->area_surface, ZWP_FULLSCREEN_SHELL_V1_PRESENT_METHOD_ZOOM,
++        priv->video_surface, ZWP_FULLSCREEN_SHELL_V1_PRESENT_METHOD_ZOOM,
+         wl_output);
+ 
+     if (output)
+@@ -497,24 +477,8 @@ gst_wl_window_new_in_surface (GstWlDisplay * display,
+     struct wl_surface *parent, GMutex * render_lock)
+ {
+   GstWlWindow *self;
+-  GstWlWindowPrivate *priv;
+-  struct wl_region *region;
+-
+-  self = gst_wl_window_new_internal (display, render_lock);
+-  priv = gst_wl_window_get_instance_private (self);
+-
+-  /* do not accept input events on the area surface when embedded */
+-  region =
+-      wl_compositor_create_region (gst_wl_display_get_compositor (display));
+-  wl_surface_set_input_region (priv->area_surface, region);
+-  wl_region_destroy (region);
+-
+-  /* embed in parent */
+-  priv->area_subsurface =
+-      wl_subcompositor_get_subsurface (gst_wl_display_get_subcompositor
+-      (display), priv->area_surface, parent);
+-  wl_subsurface_set_desync (priv->area_subsurface);
+ 
++  self = gst_wl_window_new_internal (display, parent, render_lock);
+   wl_surface_commit (parent);
+ 
+   return self;
+@@ -545,12 +509,9 @@ gst_wl_window_get_wl_surface (GstWlWindow * self)
+ struct wl_subsurface *
+ gst_wl_window_get_subsurface (GstWlWindow * self)
+ {
+-  GstWlWindowPrivate *priv;
+-
+   g_return_val_if_fail (self != NULL, NULL);
+ 
+-  priv = gst_wl_window_get_instance_private (self);
+-  return priv->area_subsurface;
++  return NULL;
+ }
+ 
+ gboolean
+@@ -643,7 +604,7 @@ gst_wl_window_resize_video_surface (GstWlWindow * self)
+   dst.w = priv->render_rectangle.w;
+   dst.h = priv->render_rectangle.h;
+ 
+-  /* center the video_subsurface inside area_subsurface */
++  /* fit the video inside the render rectangle */
+   if (priv->video_viewport) {
+     if (!priv->force_aspect_ratio)
+       res = dst;
+@@ -662,8 +623,6 @@ gst_wl_window_resize_video_surface (GstWlWindow * self)
+     gst_video_center_rect (&src, &dst, &res, FALSE);
+   }
+ 
+-  wl_subsurface_set_position (priv->video_subsurface, res.x, res.y);
+-
+   priv->video_rectangle = res;
+ }
+ 
+@@ -674,12 +633,7 @@ gst_wl_window_set_opaque (GstWlWindow * self, const GstVideoInfo * info)
+   struct wl_compositor *compositor;
+   struct wl_region *region;
+ 
+-  /* Set area opaque */
+   compositor = gst_wl_display_get_compositor (priv->display);
+-  region = wl_compositor_create_region (compositor);
+-  wl_region_add (region, 0, 0, G_MAXINT32, G_MAXINT32);
+-  wl_surface_set_opaque_region (priv->area_surface, region);
+-  wl_region_destroy (region);
+ 
+   if (!GST_VIDEO_INFO_HAS_ALPHA (info)) {
+     /* Set video opaque */
+@@ -780,7 +734,6 @@ gst_wl_window_commit_buffer (GstWlWindow * self, GstWlBuffer * buffer)
+   }
+ 
+   if (G_UNLIKELY (needs_layout_update)) {
+-    wl_subsurface_set_sync (priv->video_subsurface);
+     gst_wl_window_resize_video_surface (self);
+     gst_wl_window_set_opaque (self, info);
+ 
+@@ -797,8 +750,6 @@ gst_wl_window_commit_buffer (GstWlWindow * self, GstWlBuffer * buffer)
+     wl_surface_commit (priv->video_surface_wrapper);
+ 
+     if (!priv->is_area_surface_mapped) {
+-      gst_wl_window_update_borders (self);
+-      wl_surface_commit (priv->area_surface_wrapper);
+       priv->is_area_surface_mapped = TRUE;
+       g_signal_emit (self, signals[MAP], 0);
+     }
+@@ -806,17 +757,11 @@ gst_wl_window_commit_buffer (GstWlWindow * self, GstWlBuffer * buffer)
+     /* clear both video and parent surfaces */
+     wl_surface_attach (priv->video_surface_wrapper, NULL, 0, 0);
+     wl_surface_commit (priv->video_surface_wrapper);
+-    wl_surface_attach (priv->area_surface_wrapper, NULL, 0, 0);
+-    wl_surface_commit (priv->area_surface_wrapper);
+     priv->is_area_surface_mapped = FALSE;
+     priv->clear_window = FALSE;
+   }
+ 
+   if (G_UNLIKELY (needs_layout_update)) {
+-    /* commit also the parent (area_surface) in order to change
+-     * the position of the video_subsurface */
+-    wl_surface_commit (priv->area_surface_wrapper);
+-    wl_subsurface_set_desync (priv->video_subsurface);
+     gst_video_info_free (priv->next_video_info);
+     priv->next_video_info = NULL;
+     g_clear_pointer (&priv->next_minfo, g_free);
+@@ -933,102 +878,25 @@ gst_wl_window_flush (GstWlWindow * self)
+   return TRUE;
+ }
+ 
+-/* Update the buffer used to draw black borders. When we have viewporter
+- * support, this is a scaled up 1x1 image, and without we need an black image
+- * the size of the rendering areay. */
+-static void
+-gst_wl_window_update_borders (GstWlWindow * self)
+-{
+-  GstWlWindowPrivate *priv = gst_wl_window_get_instance_private (self);
+-  gint width, height;
+-  GstBuffer *buf;
+-  struct wl_buffer *wlbuf;
+-  struct wp_single_pixel_buffer_manager_v1 *single_pixel;
+-  GstWlBuffer *gwlbuf;
+-
+-  if (gst_wl_display_get_viewporter (priv->display)) {
+-    wp_viewport_set_destination (priv->area_viewport,
+-        priv->render_rectangle.w, priv->render_rectangle.h);
+-
+-    if (priv->is_area_surface_mapped) {
+-      /* The area_surface is already visible and only needed to get resized.
+-       * We don't need to attach a new buffer and are done here. */
+-      return;
+-    }
+-  }
+-
+-  if (gst_wl_display_get_viewporter (priv->display)) {
+-    width = height = 1;
+-  } else {
+-    width = priv->render_rectangle.w;
+-    height = priv->render_rectangle.h;
+-  }
+-
+-  /* draw the area_subsurface */
+-  single_pixel =
+-      gst_wl_display_get_single_pixel_buffer_manager_v1 (priv->display);
+-  if (width == 1 && height == 1 && single_pixel) {
+-    buf = gst_buffer_new_allocate (NULL, 1, NULL);
+-    wlbuf =
+-        wp_single_pixel_buffer_manager_v1_create_u32_rgba_buffer (single_pixel,
+-        0, 0, 0, 0xffffffffU);
+-  } else {
+-    GstVideoFormat format;
+-    GstVideoInfo info;
+-    GstAllocator *alloc;
+-
+-    /* we want WL_SHM_FORMAT_XRGB8888 */
+-    format = GST_VIDEO_FORMAT_BGRx;
+-    gst_video_info_set_format (&info, format, width, height);
+-    alloc = gst_shm_allocator_get ();
+-
+-    buf = gst_buffer_new_allocate (alloc, info.size, NULL);
+-    gst_buffer_memset (buf, 0, 0, info.size);
+-
+-    wlbuf =
+-        gst_wl_shm_memory_construct_wl_buffer (gst_buffer_peek_memory (buf, 0),
+-        priv->display, &info);
+-
+-    g_object_unref (alloc);
+-  }
+-
+-  gwlbuf = gst_buffer_add_wl_buffer (buf, wlbuf, priv->display);
+-  gst_wl_buffer_attach (gwlbuf, priv->area_surface_wrapper);
+-  wl_surface_damage_buffer (priv->area_surface_wrapper, 0, 0, G_MAXINT32,
+-      G_MAXINT32);
+-
+-  /* at this point, the GstWlBuffer keeps the buffer
+-   * alive and will free it on wl_buffer::release */
+-  gst_buffer_unref (buf);
+-}
+-
+ static void
+ gst_wl_window_update_geometry (GstWlWindow * self)
+ {
+   GstWlWindowPrivate *priv = gst_wl_window_get_instance_private (self);
++  gint w = priv->render_rectangle.w;
++  gint h = priv->render_rectangle.h;
+ 
+-  /* position the area inside the parent - needs a parent commit to apply */
+-  if (priv->area_subsurface) {
+-    wl_subsurface_set_position (priv->area_subsurface, priv->render_rectangle.x,
+-        priv->render_rectangle.y);
+-  }
+-
+-  if (priv->is_area_surface_mapped)
+-    gst_wl_window_update_borders (self);
++  /* a zero destination size is a protocol error */
++  if (priv->video_viewport && w > 0 && h > 0)
++    wp_viewport_set_destination (priv->video_viewport, w, h);
+ 
+   if (!priv->configured)
+     return;
+ 
+-  if (priv->scaled_width != 0) {
+-    wl_subsurface_set_sync (priv->video_subsurface);
++  if (priv->scaled_width != 0)
+     gst_wl_window_resize_video_surface (self);
+-    wl_surface_commit (priv->video_surface_wrapper);
+-  }
+-
+-  wl_surface_commit (priv->area_surface_wrapper);
+ 
+-  if (priv->scaled_width != 0)
+-    wl_subsurface_set_desync (priv->video_subsurface);
++  wl_surface_damage (priv->video_surface_wrapper, 0, 0, w, h);
++  wl_surface_commit (priv->video_surface_wrapper);
+ }
+ 
+ void
 -- 
 2.43.0
