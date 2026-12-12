@@ -1,0 +1,48 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] Fix build with CMake 4 and Boost 1.90
+
+Boost 1.90 no longer provides the boost_system library, and CMake rejects a
+target that links to itself.
+
+Upstream-Status: Pending
+
+---
+diff --git a/src/server/CMakeLists.txt b/src/server/CMakeLists.txt
+index 8e96004..c5e187d 100644
+--- a/src/server/CMakeLists.txt
++++ b/src/server/CMakeLists.txt
+@@ -39,7 +39,6 @@ set(
+    ums_connector
+    ums_connector_impl
+    ums_registry
+-   boost_system
+    boost_filesystem
+ 
+    ${GLIB2_LIBRARIES}
+diff --git a/src/ums_connector/CMakeLists.txt b/src/ums_connector/CMakeLists.txt
+index c49e98a..803b14c 100644
+--- a/src/ums_connector/CMakeLists.txt
++++ b/src/ums_connector/CMakeLists.txt
+@@ -34,8 +34,7 @@ target_link_libraries(${LIB_IMPL_NAME}
+                       ${GLIB2_LDFLAGS}
+                       ${LUNASERVICE_LDFLAGS}
+                       ${LIBPBNJSON_LDFLAGS}
+-                      ${PMLOGLIB_LDFLAGS}
+-                      ums_connector_impl)
++                      ${PMLOGLIB_LDFLAGS})
+ webos_build_library(NAME ${LIB_IMPL_NAME})
+ 
+ # Interface library
+diff --git a/test/process_pool/CMakeLists.txt b/test/process_pool/CMakeLists.txt
+index 3f89aee..ae40ad7 100644
+--- a/test/process_pool/CMakeLists.txt
++++ b/test/process_pool/CMakeLists.txt
+@@ -9,7 +9,7 @@ pkg_check_modules(GLIB REQUIRED glib-2.0)
+ include_directories(${GLIB_INCLUDE_DIRS})
+ link_directories(${GLIB_LIBRARY_DIRS})
+ 
+-find_package(Boost REQUIRED COMPONENTS filesystem system)
++find_package(Boost REQUIRED COMPONENTS filesystem)
+ include_directories(${Boost_INCLUDE_DIRS})
+ 
+ include_directories( ${CMAKE_SOURCE_DIR}/src/process_pool
