@@ -1,0 +1,52 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] Build with Boost 1.90
+
+boost/process.hpp is now the v2 API, which has no bp::child or
+bp::ipstream, so include the v1 headers explicitly.
+
+boost::asio::buffer_cast was removed; use data() on the buffer.
+
+Upstream-Status: Pending
+---
+--- a/core/tools/ProcessRunner.cpp
++++ b/core/tools/ProcessRunner.cpp
+@@ -5,13 +5,15 @@
+ 
+ #include <aif/tools/ProcessRunner.h>
+ 
+-#include <boost/process.hpp>
++#include <boost/process/v1/child.hpp>
++#include <boost/process/v1/io.hpp>
++#include <boost/process/v1/pipe.hpp>
+ #include <iostream>
+ #include <string>
+ #include <sys/wait.h>
+ #include <unistd.h>
+ 
+-namespace bp = boost::process;
++namespace bp = boost::process::v1;
+ 
+ namespace aif
+ {
+--- a/example/tools/WSClient.cpp
++++ b/example/tools/WSClient.cpp
+@@ -242,7 +242,7 @@
+ 
+         // decode message
+         msgpack::object_handle oh = msgpack::unpack(
+-            boost::asio::buffer_cast<char*>(m_buffer.data()), m_buffer.size());
++            static_cast<char*>(m_buffer.data().data()), m_buffer.size());
+         msgpack::object deserialized = oh.get();
+ 
+         std::string message;
+--- a/example/tools/WSServerSession.cpp
++++ b/example/tools/WSServerSession.cpp
+@@ -152,7 +152,7 @@
+ 
+         // decode message
+         msgpack::object_handle oh = msgpack::unpack(
+-            boost::asio::buffer_cast<char*>(m_buffer.data()), m_buffer.size());
++            static_cast<char*>(m_buffer.data().data()), m_buffer.size());
+         msgpack::object deserialized = oh.get();
+ 
+         std::string message;
