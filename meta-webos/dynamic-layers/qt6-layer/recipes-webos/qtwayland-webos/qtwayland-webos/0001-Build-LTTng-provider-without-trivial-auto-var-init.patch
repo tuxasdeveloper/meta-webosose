@@ -1,0 +1,21 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] Build the LTTng provider without trivial-auto-var-init
+
+GCC 15 fails with "__builtin_clear_padding not supported for variable length
+aggregates" when Qt's -ftrivial-auto-var-init applies to LTTng tracepoints.
+
+Upstream-Status: Pending
+
+---
+diff --git a/src/plugins/platforms/webos-wayland-egl/CMakeLists.txt b/src/plugins/platforms/webos-wayland-egl/CMakeLists.txt
+index 4ba4b97..99d733e 100644
+--- a/src/plugins/platforms/webos-wayland-egl/CMakeLists.txt
++++ b/src/plugins/platforms/webos-wayland-egl/CMakeLists.txt
+@@ -90,3 +90,7 @@ qt_internal_extend_target(webos-wayland-egl CONDITION FEATURE_lttng
+ # PKGCONFIG = "lttng-ust"
+ 
+ # special case end
++
++# GCC 15 cannot apply -ftrivial-auto-var-init to the variable length data in LTTng tracepoints
++set_source_files_properties(pmtrace_qtwaylandwebos_provider.c
++    PROPERTIES COMPILE_OPTIONS "-ftrivial-auto-var-init=uninitialized")

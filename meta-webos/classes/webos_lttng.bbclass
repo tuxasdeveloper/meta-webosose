@@ -22,3 +22,11 @@ WEBOS_LTTNG_ENABLED:class-nativesdk = "0"
 # Use _append so that WEBOS_LTTNG_ENABLED is evaluated during finalization so that the overrides effectual.
 DEPENDS:append = "${@ ' lttng-ust' if '${WEBOS_LTTNG_ENABLED}' == '1' else ''}"
 RDEPENDS:${PN}:append = "${@ ' lttng-tools lttng-modules babeltrace2' if '${WEBOS_LTTNG_ENABLED}' == '1' else ''}"
+
+# liburcu headers, pulled in by lttng/tracepoint.h, now contain C++ templates, but
+# tracepoint provider headers include them inside an extern "C" block
+do_configure:prepend() {
+    grep -rl --include='*.h' '^#include <lttng/tracepoint\.h>' ${S} | while read f; do
+        sed -i 's|^#include <lttng/tracepoint\.h>|#ifdef __cplusplus\nextern "C++" {\n#endif\n&\n#ifdef __cplusplus\n}\n#endif|' "$f"
+    done
+}
