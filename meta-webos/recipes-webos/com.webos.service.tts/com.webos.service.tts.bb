@@ -25,6 +25,7 @@ inherit webos_system_bus
 SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
     file://0001-google-add-gpr-lib-to-TTS_ENGINE-call.patch \
     file://0002-CMakeLists.txt-use-C-17.patch \
+    file://0003-google-link-the-abseil-libraries-that-are-now-needed.patch \
 "
 
 inherit webos_systemd

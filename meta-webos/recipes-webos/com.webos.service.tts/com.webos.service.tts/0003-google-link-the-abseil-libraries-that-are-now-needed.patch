@@ -1,0 +1,19 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] google: link the abseil libraries that are now needed
+
+The generated code uses symbols from absl_log_internal_check_op and
+absl_strings, which are not in the hand-written library list.
+
+Upstream-Status: Pending
+---
+--- a/src/engines/tts/google/CMakeLists.txt
++++ b/src/engines/tts/google/CMakeLists.txt
+@@ -33,6 +33,8 @@
+      absl_cordz_functions
+      absl_log_internal_message
+      absl_log_internal_nullguard
++     absl_log_internal_check_op
++     absl_strings
+      absl_synchronization
+      absl_hash
+      grpc
