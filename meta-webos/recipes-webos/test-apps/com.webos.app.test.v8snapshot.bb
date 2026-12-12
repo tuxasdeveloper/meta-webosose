@@ -11,4 +11,4 @@ PR = "${INC_PR}.1"
 
 DEPENDS = "mksnapshot-cross-${TARGET_ARCH}"
 
-EXTRA_OECMAKE = "-DV8_MKSNAPSHOT=mksnapshot-cross-${TARGET_ARCH}"
+EXTRA_OECMAKE += "-DV8_MKSNAPSHOT=mksnapshot-cross-${TARGET_ARCH}"

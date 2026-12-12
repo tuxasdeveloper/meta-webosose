@@ -30,3 +30,7 @@ SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
 
 
 PACKAGECONFIG[testapp] = "-DTEST_APP=ON, -DTEST_APP=OFF, opencv, "
+
+# The project does not load the webOS CMake modules, so these are otherwise
+# unset and camera-buffer.pc gets an empty libdir and includedir
+EXTRA_OECMAKE += "-DWEBOS_INSTALL_LIBDIR:PATH=${libdir} -DWEBOS_INSTALL_INCLUDEDIR:PATH=${includedir}"
