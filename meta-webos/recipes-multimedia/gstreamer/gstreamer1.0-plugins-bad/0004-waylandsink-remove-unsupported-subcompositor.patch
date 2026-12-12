@@ -16,7 +16,7 @@ at runtime if waylandsink fails with "Could not bind to wl_subcompositor".
 Upstream-Status: Pending
 
 diff --git a/ext/wayland/gstwaylandsink.c b/ext/wayland/gstwaylandsink.c
-index 443db24..21956ee 100644
+index 60aa11d..552bc74 100644
 --- a/ext/wayland/gstwaylandsink.c
 +++ b/ext/wayland/gstwaylandsink.c
 @@ -546,6 +546,10 @@ gst_wayland_sink_change_state (GstElement * element, GstStateChange transition)
@@ -82,7 +82,7 @@ index cb14810..da043a9 100644
  
  #undef VERIFY_INTERFACE_EXISTS
 diff --git a/gst-libs/gst/wayland/gstwlwindow.c b/gst-libs/gst/wayland/gstwlwindow.c
-index 3c5c3cc..7699252 100644
+index cd9c964..a78dda9 100644
 --- a/gst-libs/gst/wayland/gstwlwindow.c
 +++ b/gst-libs/gst/wayland/gstwlwindow.c
 @@ -43,13 +43,8 @@ typedef struct _GstWlWindowPrivate
@@ -329,116 +329,5 @@ index 3c5c3cc..7699252 100644
      gst_video_info_free (priv->next_video_info);
      priv->next_video_info = NULL;
      g_clear_pointer (&priv->next_minfo, g_free);
-@@ -933,102 +878,25 @@ gst_wl_window_flush (GstWlWindow * self)
-   return TRUE;
- }
- 
--/* Update the buffer used to draw black borders. When we have viewporter
-- * support, this is a scaled up 1x1 image, and without we need an black image
-- * the size of the rendering areay. */
--static void
--gst_wl_window_update_borders (GstWlWindow * self)
--{
--  GstWlWindowPrivate *priv = gst_wl_window_get_instance_private (self);
--  gint width, height;
--  GstBuffer *buf;
--  struct wl_buffer *wlbuf;
--  struct wp_single_pixel_buffer_manager_v1 *single_pixel;
--  GstWlBuffer *gwlbuf;
--
--  if (gst_wl_display_get_viewporter (priv->display)) {
--    wp_viewport_set_destination (priv->area_viewport,
--        priv->render_rectangle.w, priv->render_rectangle.h);
--
--    if (priv->is_area_surface_mapped) {
--      /* The area_surface is already visible and only needed to get resized.
--       * We don't need to attach a new buffer and are done here. */
--      return;
--    }
--  }
--
--  if (gst_wl_display_get_viewporter (priv->display)) {
--    width = height = 1;
--  } else {
--    width = priv->render_rectangle.w;
--    height = priv->render_rectangle.h;
--  }
--
--  /* draw the area_subsurface */
--  single_pixel =
--      gst_wl_display_get_single_pixel_buffer_manager_v1 (priv->display);
--  if (width == 1 && height == 1 && single_pixel) {
--    buf = gst_buffer_new_allocate (NULL, 1, NULL);
--    wlbuf =
--        wp_single_pixel_buffer_manager_v1_create_u32_rgba_buffer (single_pixel,
--        0, 0, 0, 0xffffffffU);
--  } else {
--    GstVideoFormat format;
--    GstVideoInfo info;
--    GstAllocator *alloc;
--
--    /* we want WL_SHM_FORMAT_XRGB8888 */
--    format = GST_VIDEO_FORMAT_BGRx;
--    gst_video_info_set_format (&info, format, width, height);
--    alloc = gst_shm_allocator_get ();
--
--    buf = gst_buffer_new_allocate (alloc, info.size, NULL);
--    gst_buffer_memset (buf, 0, 0, info.size);
--
--    wlbuf =
--        gst_wl_shm_memory_construct_wl_buffer (gst_buffer_peek_memory (buf, 0),
--        priv->display, &info);
--
--    g_object_unref (alloc);
--  }
--
--  gwlbuf = gst_buffer_add_wl_buffer (buf, wlbuf, priv->display);
--  gst_wl_buffer_attach (gwlbuf, priv->area_surface_wrapper);
--  wl_surface_damage_buffer (priv->area_surface_wrapper, 0, 0, G_MAXINT32,
--      G_MAXINT32);
--
--  /* at this point, the GstWlBuffer keeps the buffer
--   * alive and will free it on wl_buffer::release */
--  gst_buffer_unref (buf);
--}
--
- static void
- gst_wl_window_update_geometry (GstWlWindow * self)
- {
-   GstWlWindowPrivate *priv = gst_wl_window_get_instance_private (self);
-+  gint w = priv->render_rectangle.w;
-+  gint h = priv->render_rectangle.h;
- 
--  /* position the area inside the parent - needs a parent commit to apply */
--  if (priv->area_subsurface) {
--    wl_subsurface_set_position (priv->area_subsurface, priv->render_rectangle.x,
--        priv->render_rectangle.y);
--  }
--
--  if (priv->is_area_surface_mapped)
--    gst_wl_window_update_borders (self);
-+  /* a zero destination size is a protocol error */
-+  if (priv->video_viewport && w > 0 && h > 0)
-+    wp_viewport_set_destination (priv->video_viewport, w, h);
- 
-   if (!priv->configured)
-     return;
- 
--  if (priv->scaled_width != 0) {
--    wl_subsurface_set_sync (priv->video_subsurface);
-+  if (priv->scaled_width != 0)
-     gst_wl_window_resize_video_surface (self);
--    wl_surface_commit (priv->video_surface_wrapper);
--  }
--
--  wl_surface_commit (priv->area_surface_wrapper);
- 
--  if (priv->scaled_width != 0)
--    wl_subsurface_set_desync (priv->video_subsurface);
-+  wl_surface_damage (priv->video_surface_wrapper, 0, 0, w, h);
-+  wl_surface_commit (priv->video_surface_wrapper);
- }
- 
- void
 -- 
 2.43.0
