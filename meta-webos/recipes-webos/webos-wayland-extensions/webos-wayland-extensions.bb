@@ -23,3 +23,10 @@ inherit webos_public_repo
 SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
 
 FILES:${PN}-dev += "${datadir}/*"
+
+# The .pc templates append -l@WAYLAND_*_LIBRARIES@, which is now a CMake list
+# (wayland-client;m); give every item its own -l
+do_install:append() {
+    sed -i '/^Libs:/ s/;/ -l/g' ${D}${datadir}/pkgconfig/wayland-webos-client.pc \
+        ${D}${datadir}/pkgconfig/wayland-webos-server.pc
+}
