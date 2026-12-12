@@ -14,6 +14,7 @@ SRC_URI += " \
     file://0001-add-auto-delegation-option.patch \
     file://0002-Enable-NNAPI-Options-in-benchmark_model-test.patch \
     file://0003-add-nnapi-auto-delegation-option.patch \
+    file://0004-profile_summary_formatter-include-cstdint-and-map.patch \
 "
 
 PACKAGECONFIG += "${@bb.utils.contains('COMBINED_FEATURES', 'webos-auto-acceleration', 'ads', '', d)}"

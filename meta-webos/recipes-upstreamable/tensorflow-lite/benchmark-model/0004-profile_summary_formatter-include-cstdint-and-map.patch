@@ -1,0 +1,18 @@
+profile_summary_formatter: include cstdint and map
+
+Newer libstdc++ no longer pulls in uint32_t here.
+
+Upstream-Status: Pending
+
+--- a/tensorflow/lite/profiling/profile_summary_formatter.h
++++ b/tensorflow/lite/profiling/profile_summary_formatter.h
+@@ -15,7 +15,9 @@
+ #ifndef TENSORFLOW_LITE_PROFILING_PROFILE_SUMMARY_FORMATTER_H_
+ #define TENSORFLOW_LITE_PROFILING_PROFILE_SUMMARY_FORMATTER_H_
+ 
++#include <cstdint>
+ #include <functional>
++#include <map>
+ #include <memory>
+ #include <sstream>
+ #include <string>
