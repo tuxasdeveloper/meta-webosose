@@ -1,0 +1,54 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] webOS.cmake: don't read the LOCATION target property
+
+CMake 4 no longer allows reading LOCATION (CMP0026), so webos_build_library()
+failed to configure. Use the target's TYPE, PREFIX and OUTPUT_NAME instead.
+
+Upstream-Status: Pending
+
+---
+--- a/webOS/webOS.cmake
++++ b/webOS/webOS.cmake
+@@ -837,27 +837,35 @@
+ 	# If <target-name> begins with "lib", then the library name would begin with "liblib" unless its fixed, which is done here.
+ 	# NB. Can't just get the LIBRARY_OUTPUT_NAME properity, because it doesn't exist unless it's been assigned to (it doesn't
+ 	#     have a default value).
+-	get_target_property(location ${webos_library_TARGET} LOCATION)
+-	string(REGEX MATCH "[^/]+$" libname ${location})
+-	string(SUBSTRING ${libname} 0 6 libnameprefix)
+-	if(${libnameprefix} STREQUAL liblib)
++	# The LOCATION property can't be read since CMake 4 (CMP0026), so derive what
++	# is needed from the target's type and name properties.
++	get_target_property(type ${webos_library_TARGET} TYPE)
++	get_target_property(libname ${webos_library_TARGET} OUTPUT_NAME)
++	if(NOT libname)
++		set(libname ${webos_library_TARGET})
++	endif()
++	get_target_property(libprefix ${webos_library_TARGET} PREFIX)
++	if(libprefix MATCHES "-NOTFOUND$")
++		set(libprefix "lib")
++	endif()
++	if("${libprefix}${libname}" MATCHES "^liblib")
+ 		# ASSERT(PREFIX is "lib")
+ 		set_target_properties(${webos_library_TARGET} PROPERTIES PREFIX "")
+ 	endif()
+ 
+ 	# Why can't install() figure this out without needing to be told?
+ 	if(UNIX)
+-		if(${location} MATCHES "\\.a$")
++		if(type STREQUAL "STATIC_LIBRARY")
+ 			set(kind ARCHIVE)
+ 			# Allow static libraries to be linked into shared ones. Without -fPIC, you can get this errors such as:
+ 			#   libXXX.a(YYY.o): relocation R_ARM_MOVW_ABS_NC against `a local symbol' can not be used when making a
+ 			#                    shared object; recompile with -fPIC
+ 			# Technically, it's not needed for x86, but supplying it does no harm.
+ 			set_target_properties(${webos_library_TARGET} PROPERTIES COMPILE_FLAGS -fPIC)
+-		elseif(${location} MATCHES "\\.so$")
++		elseif(type STREQUAL "SHARED_LIBRARY" OR type STREQUAL "MODULE_LIBRARY")
+ 			set(kind LIBRARY)
+ 		else()
+-			message(FATAL_ERROR "webos_build_library(): Unrecognized library suffix: ${location}")
++			message(FATAL_ERROR "webos_build_library(): Unrecognized library type: ${type}")
+ 		endif()
+ 	else()
+ 		message(FATAL_ERROR "INTERNAL ERROR: webos_build_library() needs work for non-UNIX builds.")

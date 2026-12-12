@@ -17,7 +17,9 @@ inherit native
 
 WEBOS_CMAKE_DEPENDS = ""
 
-SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
+SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
+    file://0001-webOS.cmake-don-t-read-the-LOCATION-target-property.patch \
+"
 
 do_compile() {
      :

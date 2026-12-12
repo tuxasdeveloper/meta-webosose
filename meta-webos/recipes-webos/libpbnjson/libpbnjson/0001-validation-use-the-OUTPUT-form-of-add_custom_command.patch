@@ -1,0 +1,41 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] validation: use the OUTPUT form of add_custom_command
+
+CMake 4 rejects the old SOURCE signature of add_custom_command (CMP0050).
+
+Upstream-Status: Pending
+
+---
+--- a/src/pbnjson_c/validation/CMakeLists.txt
++++ b/src/pbnjson_c/validation/CMakeLists.txt
+@@ -22,15 +22,13 @@
+ 	)
+ 
+ add_custom_command(
+-	SOURCE json_schema_grammar.y
++	OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/json_schema_grammar.c
++	       ${CMAKE_CURRENT_BINARY_DIR}/json_schema_grammar.h
+ 	COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/apply_lemon.sh
+ 		${LEMON}
+ 		${CMAKE_CURRENT_BINARY_DIR}
+ 		${CMAKE_CURRENT_SOURCE_DIR}
+ 		json_schema_grammar.y
+-	TARGET json_schema_grammar
+-	OUTPUTS ${CMAKE_CURRENT_BINARY_DIR}/json_schema_grammar.c
+-	        ${CMAKE_CURRENT_BINARY_DIR}/json_schema_grammar.h
+ 	DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/json_schema_grammar.y
+ 	        ${CMAKE_CURRENT_SOURCE_DIR}/apply_lemon.sh
+ 	)
+@@ -48,10 +46,8 @@
+ function(gperf_generate source target)
+ 	set_source_files_properties(${target} GENERATED)
+ 	add_custom_command(
+-		SOURCE ${source}
+-		TARGET ${target}
+-		COMMAND ${GPERF} -t ${CMAKE_CURRENT_SOURCE_DIR}/${source} > ${target}
+-		OUTPUTS ${target}
++		OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${target}
++		COMMAND ${GPERF} -t ${CMAKE_CURRENT_SOURCE_DIR}/${source} > ${CMAKE_CURRENT_BINARY_DIR}/${target}
+ 		DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${source}
+ 		)
+ endfunction()

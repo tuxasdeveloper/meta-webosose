@@ -31,7 +31,12 @@ EXTRA_OECMAKE += "-DCMAKE_AR:FILEPATH=${AR}"
 
 PACKAGECONFIG[tools] = "-DPBNJSON_INSTALL_TOOLS:BOOL=TRUE,-DPBNJSON_INSTALL_TOOLS:BOOL=FALSE"
 
-SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
+# libpbnjson-clang requires this file, so look for patches next to it
+FILESEXTRAPATHS:prepend := "${THISDIR}/libpbnjson:"
+
+SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
+    file://0001-validation-use-the-OUTPUT-form-of-add_custom_command.patch \
+"
 
 
 BBCLASSEXTEND = "native"
