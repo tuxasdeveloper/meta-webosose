@@ -99,3 +99,6 @@ FILES:${PN}-dev += " \
 "
 
 RDEPENDS:${PN}-examples += " ${PN}-extra"
+
+# CMake 4 rejects the old cmake_minimum_required of this project
+EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"

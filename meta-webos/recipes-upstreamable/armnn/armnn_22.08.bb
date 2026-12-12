@@ -171,3 +171,6 @@ FILES:${PN}-dev += "${includedir}/* ${libdir}/cmake/armnn/* ${libdir}/pkgconfig/
 # File /usr/lib/cmake/armnn/ArmnnTargets.cmake in package armnn-dev contains reference to TMPDIR [buildpaths]
 ERROR_QA:remove = "buildpaths"
 WARN_QA:append = " buildpaths"
+
+# CMake 4 rejects the old cmake_minimum_required of this project
+EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"

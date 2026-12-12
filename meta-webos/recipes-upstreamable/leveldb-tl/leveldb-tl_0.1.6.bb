@@ -28,3 +28,6 @@ inherit cmake
 EXTRA_OECMAKE:append:class-native = " -DBUILD_TESTING:BOOL=false -DBUILD_MKSANDWICH:BOOL=false"
 
 BBCLASSEXTEND = "native"
+
+# CMake 4 rejects the old cmake_minimum_required of this project
+EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"

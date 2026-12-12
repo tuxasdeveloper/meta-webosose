@@ -82,3 +82,6 @@ CFLAGS += "-fcommon"
 # ERROR: QA Issue: File /usr/include/fluent-bit/flb_info.h in package fluentbit-dev contains reference to TMPDIR [buildpaths]
 ERROR_QA:remove = "buildpaths"
 WARN_QA:append = " buildpaths"
+
+# CMake 4 rejects the old cmake_minimum_required of this project
+EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"

@@ -27,3 +27,6 @@ do_install() {
     mkdir -p ${D}${includedir}
     cp ${S}/include/snowboy-detect.h ${D}${includedir}
 }
+
+# CMake 4 rejects the old cmake_minimum_required of this project
+EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
