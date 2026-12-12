@@ -22,6 +22,13 @@ WEBOS_PKGCONFIG_BUILDDIR = "${B}"
 # CMake 4 removed compatibility with cmake_minimum_required < 3.5; many webOS components still declare an older minimum
 EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
 
+# CMake 4 policy CMP0053 stops expanding @VAR@ in CMake code, which many webOS
+# components still use (e.g. install(... DESTINATION @WEBOS_INSTALL_INCLUDEDIR@));
+# it can't be left unset with the policy version above, so rewrite to ${VAR}.
+do_configure:prepend() {
+    find ${S} \( -name CMakeLists.txt -o -name '*.cmake' \) -exec sed -i -E 's/@((WEBOS|CMAKE)_[A-Za-z0-9_]+)@/${\1}/g' {} +
+}
+
 EXTRA_OECMAKE += "-DWEBOS_INSTALL_ROOT:PATH=/"
 
 WEBOS_TARGET_MACHINE_IMPL ??= "invalid-missing-inherit-webos_machine_impl_dep"
