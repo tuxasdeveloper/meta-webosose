@@ -56,7 +56,7 @@ index b8e2ec6..eb72d74 100644
 +  type: 'boolean',
 +  value: 'true')
 diff --git a/src/connection.c b/src/connection.c
-index 3ef8688..b0b5a0c 100644
+index 3ef8688..7ecb6a3 100644
 --- a/src/connection.c
 +++ b/src/connection.c
 @@ -39,6 +39,8 @@
@@ -126,14 +126,23 @@ index 3ef8688..b0b5a0c 100644
  {
  	int i;
  	struct argument_details arg;
-@@ -1510,9 +1554,24 @@ wl_closure_print(struct wl_closure *closure, struct wl_object *target,
+@@ -1510,9 +1554,33 @@ wl_closure_print(struct wl_closure *closure, struct wl_object *target,
  	if (f == NULL)
  		return;
  
++	static FILE *debug_fp = NULL;
 +	struct timeval  nowTv;
 +	struct tm       nowTm;
 +	pid_t pid = getpid();
 +	pthread_t tid = pthread_self();
++
++	if (!debug_fp) {
++		debug_fp = open_file();
++		if (!debug_fp) {
++			fprintf(stderr, "*** Warning: Cannot print debug message in file.");
++			debug_fp = stderr;
++		}
++	}
 +
 +	get_time(&nowTv, &nowTm);
  	clock_gettime(CLOCK_REALTIME, &tp);
@@ -151,7 +160,7 @@ index 3ef8688..b0b5a0c 100644
  	fprintf(f, "[%7u.%03u] ", time / 1000, time % 1000);
  
  	if (queue_name)
-@@ -1590,8 +1649,9 @@ wl_closure_print(struct wl_closure *closure, struct wl_object *target,
+@@ -1590,8 +1658,9 @@ wl_closure_print(struct wl_closure *closure, struct wl_object *target,
  	fprintf(f, ")\n");
  
  	if (fclose(f) == 0) {
@@ -188,10 +197,10 @@ index 984e34a..ab7059a 100644
  
  wayland_util_dep = declare_dependency(
 diff --git a/src/wayland-client.c b/src/wayland-client.c
-index 2464e7b..6252ea7 100644
+index 48e4472..a3ea328 100644
 --- a/src/wayland-client.c
 +++ b/src/wayland-client.c
-@@ -936,7 +936,7 @@ wl_proxy_marshal_array_flags(struct wl_proxy *proxy, uint32_t opcode,
+@@ -943,7 +943,7 @@ wl_proxy_marshal_array_flags(struct wl_proxy *proxy, uint32_t opcode,
  			queue_name = wl_event_queue_get_name(queue);
  
  		wl_closure_print(closure, &proxy->object, true, false, NULL,
@@ -200,7 +209,7 @@ index 2464e7b..6252ea7 100644
  	}
  
  	if (wl_closure_send(closure, proxy->display->connection)) {
-@@ -1690,7 +1690,7 @@ dispatch_event(struct wl_display *display, struct wl_event_queue *queue)
+@@ -1697,7 +1697,7 @@ dispatch_event(struct wl_display *display, struct wl_event_queue *queue)
  				 !(proxy->dispatcher || proxy->object.implementation);
  
  		wl_closure_print(closure, &proxy->object, false, discarded,
@@ -223,7 +232,7 @@ index b84010d..757aa5a 100644
  void
  wl_closure_destroy(struct wl_closure *closure);
 diff --git a/src/wayland-server.c b/src/wayland-server.c
-index 72a1201..34ee881 100644
+index 6484fad..f23727e 100644
 --- a/src/wayland-server.c
 +++ b/src/wayland-server.c
 @@ -149,6 +149,7 @@ struct wl_protocol_logger {
