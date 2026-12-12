@@ -27,6 +27,10 @@ WEBOS_DISTRO_FEATURES_INIT_CONSIDERED = "sysvinit"
 
 DISTRO_FEATURES_OPTED_OUT += "${WEBOS_DISTRO_FEATURES_INIT_CONSIDERED}"
 
+# Since wrynose everything in DISTRO_FEATURES_DEFAULTS is added unless opted out.
+# webOS OSE does not use x11; with it, qtbase is built for desktop GL without eglfs.
+DISTRO_FEATURES_OPTED_OUT += "x11"
+
 # default (empty) is bfd, ld-is-gold was used before, ld-is-lld is another option
 WEBOS_DISTRO_FEATURES_LD = ""
 
