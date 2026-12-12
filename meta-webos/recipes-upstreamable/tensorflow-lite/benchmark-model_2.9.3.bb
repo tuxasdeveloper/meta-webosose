@@ -20,6 +20,9 @@ PACKAGECONFIG += "${@bb.utils.contains('COMBINED_FEATURES', 'webos-auto-accelera
 
 PACKAGECONFIG[ads] = "-DENABLE_AUTO_DELEGATE=ON,-DENABLE_AUTO_DELEGATE=OFF,tflite-auto-delegation"
 
+# The bundled flatbuffers asks for a CMake older than 3.5
+EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+
 OECMAKE_TARGET_COMPILE = "benchmark_model"
 
 do_install() {
