@@ -263,6 +263,11 @@ do_install() {
         ${ENACT_DEV} pack ${WEBOS_ENACTJS_PACK_OPTS} -o "$appdir"
     fi
 
+    # Files moved by mv, or copied by node (enact pack), keep the build user as owner
+    if [ -d "$appdir" ] ; then
+        chown -R root:root "$appdir"
+    fi
+
     if [ ! -f $appdir/index.html ] ; then
         bberror "No bundling results in $appdir; exiting!"
         exit 1
