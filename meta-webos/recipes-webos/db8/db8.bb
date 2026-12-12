@@ -66,3 +66,5 @@ FILES:${PN}-tests = "${libdir}/${BPN}/tests"
 FILES:${PN} += "${webos_sysbus_datadir}"
 
 BBCLASSEXTEND = "native"
+
+inherit webos_boost_no_system

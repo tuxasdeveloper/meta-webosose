@@ -29,3 +29,5 @@ SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
 
 inherit webos_systemd
 WEBOS_SYSTEMD_SERVICE = "memorymanager.service.in"
+
+inherit webos_boost_no_system

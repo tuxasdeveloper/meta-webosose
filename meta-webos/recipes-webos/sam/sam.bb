@@ -41,3 +41,5 @@ PACKAGECONFIG[smack] = "-Dapply_webos_smack:BOOL=True"
 PACKAGES =+ "${PN}-tests"
 ALLOW_EMPTY:${PN}-tests = "1"
 FILES:${PN}-tests = "${libexecdir}/tests/*"
+
+inherit webos_boost_no_system
