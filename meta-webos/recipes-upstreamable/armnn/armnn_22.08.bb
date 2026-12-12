@@ -174,3 +174,6 @@ WARN_QA:append = " buildpaths"
 
 # CMake 4 rejects the old cmake_minimum_required of this project
 EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+
+# GCC 15 no longer includes <cstdint> indirectly
+CXXFLAGS += "--include=cstdint"
