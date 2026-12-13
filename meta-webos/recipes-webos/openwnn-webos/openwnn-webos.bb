@@ -25,5 +25,7 @@ do_install:append() {
 }
 
 TARGET_CC_ARCH += "${LDFLAGS}"
+# The Makefile sets its own CFLAGS, so pass the path remapping with the compiler
+TARGET_CC_ARCH += "${DEBUG_PREFIX_MAP}"
 FILES:${PN} += "${libdir}/maliit/plugins/"
 
