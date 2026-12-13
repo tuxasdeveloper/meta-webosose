@@ -34,3 +34,11 @@ SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
 EXTRA_OECMAKE += "-DWEBOS_QTTESTABILITY_ENABLED:BOOL=${@ '1' if d.getVar('WEBOS_DISTRO_PRERELEASE') != '' else '0'}"
 
 FILES:${PN} += "${base_libdir}"
+
+# getty@tty1 is masked, and "systemctl preset-all" fails on the default preset
+# which enables that instance
+do_install:append() {
+    install -d ${D}${nonarch_libdir}/systemd/system-preset
+    echo "disable getty@.service" > ${D}${nonarch_libdir}/systemd/system-preset/80-webos.preset
+}
+FILES:${PN} += "${nonarch_libdir}/systemd/system-preset"

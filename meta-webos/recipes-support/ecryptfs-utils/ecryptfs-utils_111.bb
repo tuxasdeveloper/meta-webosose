@@ -30,6 +30,8 @@ inherit autotools pkgconfig systemd
 
 SYSTEMD_PACKAGES = "${PN}"
 SYSTEMD_SERVICE:${PN} = "ecryptfs.service"
+# webos-initscripts masks this unit, and enabling a masked unit fails
+SYSTEMD_AUTO_ENABLE:${PN} = "disable"
 
 EXTRA_OECONF = "\
     --libdir=${base_libdir} \

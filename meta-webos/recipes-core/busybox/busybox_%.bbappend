@@ -21,3 +21,6 @@ RPROVIDES:${PN} += "${@oe.utils.conditional('WEBOS_PREFERRED_PROVIDER_FOR_TAR', 
 # Regular bash recipe has the same since:
 # https://git.openembedded.org/openembedded-core/commit/?h=kirkstone&id=4759408677a4e60c5fa7131afcb5bc184cf2f90a
 RPROVIDES:${PN} += "${@bb.utils.contains('DISTRO_FEATURES', 'usrmerge', '/bin/bash /bin/echo', '', d)}"
+
+# webos-initscripts masks this unit, and enabling a masked unit fails
+SYSTEMD_AUTO_ENABLE:${PN}-syslog = "disable"
