@@ -48,6 +48,17 @@ ARM_INSTRUCTION_SET = "arm"
 
 CLANG_CXXFLAGS = ""
 
+SRC_URI += " \
+    file://0001-webruntime-fix-build-with-clang-22.patch \
+    file://0002-sandbox-include-signal.h-before-SYS_SECCOMP.patch \
+    file://0003-gperf.py-do-not-duplicate-fallthrough.patch \
+"
+
+# The bundled clang 18 cannot compile the sysroot libc++ (needs clang 20 or
+# later), so build with the clang from oe-core
+DEPENDS += "clang-native llvm-native lld-native"
+GN_ARGS += "clang_base_path=\"${STAGING_DIR_NATIVE}${prefix_native}\" clang_version=\"22\" clang_use_chrome_plugins=false treat_warnings_as_errors=false"
+
 GN_ARGS += "${@bb.utils.contains('WEBRUNTIME_CLANG_STDLIB', '1', 'clang_use_stdlib=true clang_extra_cxxflags=\\\"${INCLUDE_PATH_STDLIB} ${TARGET_CC_ARCH} ${CLANG_CXXFLAGS}\\\"', 'clang_use_stdlib=false clang_extra_cxxflags=\\\"${INCLUDE_PATH_LIBCXX} ${TARGET_CC_ARCH} ${CLANG_CXXFLAGS}\\\"', d)}"
 
 GN_ARGS += "webos_rpath=\"${libdir}/cbe\""

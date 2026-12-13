@@ -1,0 +1,112 @@
+Fix build with clang 22 and libc++ 22
+
+Disable two warnings that are now errors by default, and fix code that newer
+clang and libc++ reject.
+
+Upstream-Status: Inappropriate [toolchain newer than this Chromium version]
+Signed-off-by: Tux Developer <tuxasdeveloper@gmail.com>
+
+---
+diff --git a/src/base/containers/id_map.h b/src/base/containers/id_map.h
+index 8b1b87bf22..a1a5824d0d 100644
+--- a/src/base/containers/id_map.h
++++ b/src/base/containers/id_map.h
+@@ -178,8 +178,8 @@ class IDMap final {
+     }
+ 
+     const Iterator& operator=(const Iterator& iter) {
+-      map_ = iter.map;
+-      iter_ = iter.iter;
++      map_ = iter.map_;
++      iter_ = iter.iter_;
+       Init();
+       return *this;
+     }
+diff --git a/src/build/config/compiler/BUILD.gn b/src/build/config/compiler/BUILD.gn
+index 6f889e2ef7..0a9a6ab611 100644
+--- a/src/build/config/compiler/BUILD.gn
++++ b/src/build/config/compiler/BUILD.gn
+@@ -1871,6 +1871,12 @@ config("default_warnings") {
+       "-Wno-unneeded-internal-declaration",
+     ]
+ 
++    # Errors by default in newer clang than this Chromium was written for
++    cflags_cc += [
++      "-Wno-missing-template-arg-list-after-template-kw",
++      "-Wno-c++11-narrowing-const-reference",
++    ]
++
+     if (!is_nacl || is_nacl_saigo) {
+       if (is_win) {
+         # TODO(thakis): https://crbug.com/617318
+diff --git a/src/components/password_manager/core/browser/import/csv_password.cc b/src/components/password_manager/core/browser/import/csv_password.cc
+index 014f0e82ed..c4dcf0a241 100644
+--- a/src/components/password_manager/core/browser/import/csv_password.cc
++++ b/src/components/password_manager/core/browser/import/csv_password.cc
+@@ -106,7 +106,11 @@ CSVPassword::~CSVPassword() = default;
+ bool operator==(const CSVPassword& lhs, const CSVPassword& rhs) {
+   return lhs.GetParseStatus() == rhs.GetParseStatus() &&
+          lhs.GetPassword() == rhs.GetPassword() &&
+-         lhs.GetUsername() == rhs.GetUsername() && lhs.GetURL() == rhs.GetURL();
++         lhs.GetUsername() == rhs.GetUsername() &&
++         lhs.GetURL().has_value() == rhs.GetURL().has_value() &&
++         (lhs.GetURL().has_value()
++              ? lhs.GetURL().value() == rhs.GetURL().value()
++              : lhs.GetURL().error() == rhs.GetURL().error());
+ }
+ 
+ CSVPassword::Status CSVPassword::GetParseStatus() const {
+diff --git a/src/net/third_party/quiche/src/quiche/quic/core/quic_interval_deque.h b/src/net/third_party/quiche/src/quiche/quic/core/quic_interval_deque.h
+index c4bd49c312..85f728d507 100644
+--- a/src/net/third_party/quiche/src/quiche/quic/core/quic_interval_deque.h
++++ b/src/net/third_party/quiche/src/quiche/quic/core/quic_interval_deque.h
+@@ -198,12 +198,12 @@ class QUICHE_NO_EXPORT QuicIntervalDeque {
+     Iterator operator+(difference_type amount) const {
+       Iterator copy = *this;
+       copy.index_ += amount;
+-      QUICHE_DCHECK(copy.index_ < copy.deque_->size());
++      QUICHE_DCHECK(copy.index_ < copy.deque_->Size());
+       return copy;
+     }
+     Iterator& operator+=(difference_type amount) {
+       index_ += amount;
+-      QUICHE_DCHECK(index_ < deque_->size());
++      QUICHE_DCHECK(index_ < deque_->Size());
+       return *this;
+     }
+     difference_type operator-(const Iterator& rhs) const {
+diff --git a/src/third_party/tflite/src/tensorflow/lite/kernels/elementwise.cc b/src/third_party/tflite/src/tensorflow/lite/kernels/elementwise.cc
+index 1ac5680d8c..85b8b6cae9 100644
+--- a/src/third_party/tflite/src/tensorflow/lite/kernels/elementwise.cc
++++ b/src/third_party/tflite/src/tensorflow/lite/kernels/elementwise.cc
+@@ -293,7 +293,7 @@ TfLiteStatus AbsEval(TfLiteContext* context, TfLiteNode* node) {
+   const TfLiteType type = input->type;
+   switch (type) {
+     case kTfLiteFloat32:
+-      return EvalImpl<float>(context, node, std::abs<float>, type);
++      return EvalImpl<float>(context, node, [](float x) { return std::abs(x); }, type);
+     case kTfLiteInt8:
+       return AbsEvalQuantized<int8_t>(context, node, type);
+     case kTfLiteInt16:
+@@ -301,7 +301,7 @@ TfLiteStatus AbsEval(TfLiteContext* context, TfLiteNode* node) {
+                  ? AbsInt16EvalImpl(context, node, type)
+                  : AbsEvalQuantized<int16_t>(context, node, type);
+     case kTfLiteInt32:
+-      return EvalImpl<int32_t>(context, node, std::abs<int32_t>, type);
++      return EvalImpl<int32_t>(context, node, [](int32_t x) { return std::abs(x); }, type);
+     default:
+       TF_LITE_KERNEL_LOG(context, "Current data type %s is not supported.",
+                          TfLiteTypeGetName(type));
+diff --git a/src/third_party/webrtc/api/candidate.h b/src/third_party/webrtc/api/candidate.h
+index 8141d8ce38..6ab3328150 100644
+--- a/src/third_party/webrtc/api/candidate.h
++++ b/src/third_party/webrtc/api/candidate.h
+@@ -107,7 +107,7 @@ class RTC_EXPORT Candidate {
+   // cricket::LOCAL_PORT_TYPE). The type should really be an enum rather than a
+   // string, but until we make that change the lifetime attribute helps us lock
+   // things down. See also the `Port` class.
+-  void set_type(absl::string_view type ABSL_ATTRIBUTE_LIFETIME_BOUND) {
++  void set_type(absl::string_view type) {
+     Assign(type_, type);
+   }
+ 

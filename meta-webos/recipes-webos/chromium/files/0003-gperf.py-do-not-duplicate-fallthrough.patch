@@ -1,0 +1,27 @@
+gperf.py: do not duplicate fallthrough statements
+
+gperf 3.2 and later emit [[fallthrough]] themselves, so the added one is an
+error.
+
+Upstream-Status: Inappropriate [toolchain newer than this Chromium version]
+Signed-off-by: Tux Developer <tuxasdeveloper@gmail.com>
+
+---
+diff --git a/src/third_party/blink/renderer/build/scripts/gperf.py b/src/third_party/blink/renderer/build/scripts/gperf.py
+index 42630d37c5..dad611a034 100644
+--- a/src/third_party/blink/renderer/build/scripts/gperf.py
++++ b/src/third_party/blink/renderer/build/scripts/gperf.py
+@@ -37,8 +37,11 @@ def generate_gperf(gperf_path, gperf_input, gperf_args):
+         # -Wimplicit-fallthrough needs an explicit fallthrough statement,
+         # so replace gperf's /*FALLTHROUGH*/ comment with the statement.
+         # https://savannah.gnu.org/bugs/index.php?53029
+-        gperf_output = gperf_output.replace('/*FALLTHROUGH*/',
+-                                            '  [[fallthrough]];')
++        # gperf 3.2 and later emit the statement themselves, so adding another
++        # one is an error
++        if '[[fallthrough]]' not in gperf_output:
++            gperf_output = gperf_output.replace('/*FALLTHROUGH*/',
++                                                '  [[fallthrough]];')
+         # -Wpointer-to-int-cast warns about casting pointers to smaller ints
+         # Replace {(int)(long)&(foo), bar} with
+         # {static_cast<int>(reinterpret_cast<uintptr_t>(&(foo)), bar}

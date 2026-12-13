@@ -1,0 +1,22 @@
+sandbox: include signal.h before defining SYS_SECCOMP
+
+glibc 2.43 declares SYS_SECCOMP as an enum in signal.h, which fails to
+compile if the macro of the same name is already defined.
+
+Upstream-Status: Inappropriate [toolchain newer than this Chromium version]
+Signed-off-by: Tux Developer <tuxasdeveloper@gmail.com>
+
+---
+diff --git a/src/sandbox/linux/system_headers/linux_seccomp.h b/src/sandbox/linux/system_headers/linux_seccomp.h
+index 8690a96eb0..e88895e508 100644
+--- a/src/sandbox/linux/system_headers/linux_seccomp.h
++++ b/src/sandbox/linux/system_headers/linux_seccomp.h
+@@ -214,6 +214,8 @@ struct seccomp_notif_addfd {
+ #define SECCOMP_RET_INVALID 0x00010000U  // Illegal return value
+ #endif
+ 
++#include <signal.h>
++
+ #ifndef SYS_SECCOMP
+ #define SYS_SECCOMP                   1
+ #endif
