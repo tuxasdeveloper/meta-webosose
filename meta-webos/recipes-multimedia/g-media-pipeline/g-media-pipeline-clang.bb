@@ -17,6 +17,10 @@ DEPENDS += "umediaserver-clang media-resource-calculator-clang"
 
 OECMAKE_TARGET_COMPILE = "gmp-player-client"
 
+# do_install copies the libraries from the build tree, so keep CMake from
+# adding build directories to their RPATH; /usr/lib/cbe comes from LDFLAGS
+EXTRA_OECMAKE += "-DCMAKE_SKIP_RPATH=ON"
+
 PKGCONFIG_DIR = "${datadir}/pkgconfig"
 
 CXXFLAGS +=" \
