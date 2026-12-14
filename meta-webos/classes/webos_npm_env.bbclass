@@ -29,11 +29,12 @@ WEBOS_NPM_INSTALL_FLAGS ?= "--arch=${WEBOS_NPM_ARCH} --target_arch=${WEBOS_NPM_A
 
 WEBOS_NODE_BIN ??= "${STAGING_BINDIR_NATIVE}/node"
 
-# for node-gyp
-WEBOS_NODE_VERSION = "20.12.2"
+# for node-gyp: must be the major version of the nodejs in the image, otherwise
+# the native modules fail to load with "undefined symbol"
+WEBOS_NODE_VERSION = "22.23.5"
 WEBOS_NODE_SRC_URI = "https://nodejs.org/dist/v${WEBOS_NODE_VERSION}/node-v${WEBOS_NODE_VERSION}.tar.xz;name=node"
 WEBOS_NODE_GYP = "node-gyp --arch '${TARGET_ARCH}' --nodedir '${UNPACKDIR}/node-v${WEBOS_NODE_VERSION}'"
-SRC_URI[node.sha256sum] = "d7cbcc5fbfb31e9001f3f0150bbeda59abe5dd7137aaa6273958cd59ce35ced7"
+SRC_URI[node.sha256sum] = "6cce7c58bf058700c643944903d60a325e8c9ceede1f5c2c088b435f2ada091a"
 
 do_npm_install:prepend() {
     # this is needed to use user's gitconfig (and other .gitconfig* gitconfig* files user might
