@@ -18,7 +18,7 @@ SRC_URI = "git://github.com/sparkleholic/vmwgfx-layout.git;branch=master;protoco
     file://0003-CMakeLists.txt-use-systemdsystemunitdir-instead-of-l.patch \
 "
 
-EXTRA_OECMAKE = "-Dsystemdsystemunitdir=${systemd_system_unitdir}"
+EXTRA_OECMAKE = "-Dsystemdsystemunitdir=${systemd_system_unitdir} -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
 
 SYSTEMD_SERVICE:${PN} = "vmwgfx-setlayout.service"
 
