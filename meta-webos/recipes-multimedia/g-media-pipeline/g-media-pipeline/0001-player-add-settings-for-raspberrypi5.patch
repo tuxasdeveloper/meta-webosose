@@ -2,7 +2,10 @@ From: Tux Developer <tuxasdeveloper@gmail.com>
 Subject: [PATCH] player: add settings for raspberrypi5
 
 Copy of the raspberrypi4 settings, with H.264 decoded in software because the
-raspberrypi5 has no hardware H.264 decoder. Not tested on hardware.
+raspberrypi5 has no hardware H.264 decoder, and VC-1 decoded by libav because
+the OMX decoders no longer exist. H.265 also stays in software: the hardware
+decoder outputs a tiled format that waylandsink would need converted. Not
+tested on hardware.
 
 Upstream-Status: Pending
 
@@ -87,7 +90,7 @@ index 0000000..0d397fa
 +
 +            "video-codec-h264" : {"name" : "avdec_h264"},
 +
-+            "video-codec-vc1" : {"name" : "omxvc1dec"},
++            "video-codec-vc1" : {"name" : "avdec_vc1"},
 +            "video-codec-mpeg2" : {"name" : ""},
 +            "video-codec-mpeg4" : {"name" : ""},
 +            "video-codec-theora" : {"name" : ""},

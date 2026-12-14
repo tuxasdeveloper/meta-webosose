@@ -1,16 +1,17 @@
 From afa4e5a9ac51c59d0c8dfbd69b48babb6594dd48 Mon Sep 17 00:00:00 2001
 From: Pankaj Maharana <pankaj.maharana@lge.com>
 Date: Thu, 3 Oct 2019 17:05:37 +0530
-Subject: [PATCH] waylandsink: post video-info message and flush on PAUSED
+Subject: [PATCH] waylandsink: remove unsupported subcompositor
 
-webOS-specific parts of the original waylandsink patch, ported to
-GStreamer 1.28 (wrynose): post an application message "video-info" when
-caps are set and flush the wl_display on READY->PAUSED.
+The original webOS waylandsink patch, ported to GStreamer 1.28 (wrynose):
 
-The original patch also removed the use of wl_subcompositor. That part is
-not carried over: the webOS compositor (QtWayland based) provides
-wl_subcompositor, and gstwlwindow.c was rewritten upstream. Re-evaluate
-at runtime if waylandsink fails with "Could not bind to wl_subcompositor".
+- do not use wl_subcompositor: the video is drawn directly into the
+  surface given by the application (or a surface of its own for a
+  toplevel window), without the area surface, the black borders and the
+  subsurface positioning. The render rectangle only sets the viewport
+  destination size.
+- post an application message "video-info" when caps are set
+- flush the wl_display on READY->PAUSED
 
 ---
 Upstream-Status: Pending
