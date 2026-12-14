@@ -1,0 +1,69 @@
+eglfs_webos emulator: include unistd.h
+
+close() and read() are used without their header, which no longer gets
+included indirectly. This code is only built for emulator machines.
+
+Upstream-Status: Pending
+Signed-off-by: Tux Developer <tuxasdeveloper@gmail.com>
+
+---
+diff --git a/src/eglfs_webos/emulator/qemulatorkeyboardhandler.cpp b/src/eglfs_webos/emulator/qemulatorkeyboardhandler.cpp
+index 2cf469e..ee85ce5 100644
+--- a/src/eglfs_webos/emulator/qemulatorkeyboardhandler.cpp
++++ b/src/eglfs_webos/emulator/qemulatorkeyboardhandler.cpp
+@@ -15,6 +15,7 @@
+ // SPDX-License-Identifier: Apache-2.0
+ 
+ #include <qplatformdefs.h>
++#include <unistd.h>
+ 
+ #include <QFile>
+ #include <QSocketNotifier>
+diff --git a/src/eglfs_webos/emulator/qemulatormousehandler.cpp b/src/eglfs_webos/emulator/qemulatormousehandler.cpp
+index a66eb19..20a66c1 100644
+--- a/src/eglfs_webos/emulator/qemulatormousehandler.cpp
++++ b/src/eglfs_webos/emulator/qemulatormousehandler.cpp
+@@ -15,6 +15,7 @@
+ // SPDX-License-Identifier: Apache-2.0
+ 
+ #include <QSocketNotifier>
++#include <unistd.h>
+ #include <QStringList>
+ #include <QPoint>
+ #include <QGuiApplication>
+diff --git a/src/eglfs_webos/emulator/qemulatormousemanager.cpp b/src/eglfs_webos/emulator/qemulatormousemanager.cpp
+index a2cff26..c9604b6 100644
+--- a/src/eglfs_webos/emulator/qemulatormousemanager.cpp
++++ b/src/eglfs_webos/emulator/qemulatormousemanager.cpp
+@@ -15,6 +15,7 @@
+ // SPDX-License-Identifier: Apache-2.0
+ 
+ #include <QStringList>
++#include <unistd.h>
+ #include <QGuiApplication>
+ #include <QScreen>
+ #include <QtDeviceDiscoverySupport/private/qdevicediscovery_p.h>
+diff --git a/src/eglfs_webos/emulator/qinputdevicescanner.cpp b/src/eglfs_webos/emulator/qinputdevicescanner.cpp
+index a7d6569..1c20800 100644
+--- a/src/eglfs_webos/emulator/qinputdevicescanner.cpp
++++ b/src/eglfs_webos/emulator/qinputdevicescanner.cpp
+@@ -15,6 +15,7 @@
+ // SPDX-License-Identifier: Apache-2.0
+ 
+ #include <QFile>
++#include <unistd.h>
+ #include <QDebug>
+ 
+ #include <linux/input.h>
+diff --git a/src/eglfs_webos/emulator/qlinuxmouse.cpp b/src/eglfs_webos/emulator/qlinuxmouse.cpp
+index 3e1b23c..7a88f0a 100644
+--- a/src/eglfs_webos/emulator/qlinuxmouse.cpp
++++ b/src/eglfs_webos/emulator/qlinuxmouse.cpp
+@@ -15,6 +15,7 @@
+ // SPDX-License-Identifier: Apache-2.0
+ 
+ #include <QKeyEvent>
++#include <unistd.h>
+ #include <QSocketNotifier>
+ #include <QStringList>
+ #include <QGuiApplication>

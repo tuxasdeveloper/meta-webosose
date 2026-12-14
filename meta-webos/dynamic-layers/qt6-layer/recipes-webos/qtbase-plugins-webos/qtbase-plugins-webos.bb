@@ -21,7 +21,9 @@ inherit webos_machine_impl_dep
 inherit webos_qt_global
 inherit features_check
 
-SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
+SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
+    file://0001-eglfs_webos-emulator-include-unistd.h.patch \
+"
 
 
 REQUIRED_COMBINED_FEATURES = "webos-graphics-drm"
