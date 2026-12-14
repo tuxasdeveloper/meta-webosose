@@ -1,0 +1,23 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] ntp_io: fix NULL dereference when an address cannot be bound
+
+In update_interfaces(), create_interface() returns NULL if no socket can be
+opened for a new address, and the error message then reads ep->sin through
+that NULL pointer. Print the address from ep2, the entry that was tried.
+
+This is hit at boot when an IPv6 link-local address is still tentative
+(bind() fails with EADDRNOTAVAIL): ntpd dies with SIGSEGV in socktoa().
+
+Upstream-Status: Pending
+---
+--- a/ntpd/ntp_io.c	2026-12-14 14:50:47.120731310 +0530
++++ b/ntpd/ntp_io.c	2026-12-14 14:50:47.123126838 +0530
+@@ -1925,7 +1925,7 @@
+ 
+ 			msyslog(LOG_ERR,
+ 				"cannot bind address %s",
+-				stoa(&ep->sin));
++				stoa(&ep2->sin));
+ 		}
+ 		free(ep2);
+ 	}
