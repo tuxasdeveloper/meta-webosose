@@ -19,6 +19,7 @@ inherit webos_enactjs_app
 inherit webos_public_repo
 
 SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
+    file://0001-package.json-balance-deep-condition.patch \
 "
 
 # npm dependencies pinned with checksums from npm-shrinkwrap.json (npm/npmsw fetchers are disabled)

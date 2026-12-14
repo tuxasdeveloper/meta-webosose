@@ -1,0 +1,22 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] package.json: balance the parentheses of the enact deep condition
+
+enact pack copies the condition into the startup script of every
+index.html. The extra ")" is a SyntaxError there, so the app closes as
+soon as it is launched.
+
+Upstream-Status: Pending
+---
+diff --git a/package.json b/package.json
+index d642756..384e0bb 100644
+--- a/package.json
++++ b/package.json
+@@ -22,7 +22,7 @@
+ 		"title": "Settings",
+ 		"isomorphic": true,
+ 		"deep": [
+-			"(window.PalmSystem && window.PalmSystem.launchParams && JSON.parse(window.PalmSystem.launchParams).target))"
++			"(window.PalmSystem && window.PalmSystem.launchParams && JSON.parse(window.PalmSystem.launchParams).target)"
+ 		]
+ 	},
+ 	"eslintConfig": {
