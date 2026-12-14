@@ -1,0 +1,40 @@
+player: always give waylandsink a render rectangle
+
+UriPlayer and BufferPlayer set the render rectangle only when a video
+size was stored with Connector::setVideoSize(), which only RtpPlayer does.
+waylandsink then fails on the first frame with "Window has no size set",
+the stream stops and the video player keeps showing its spinner.
+
+Fall back to 1920x1080; waylandsink keeps the aspect ratio inside it.
+
+Upstream-Status: Pending
+
+---
+--- a/src/player/BufferPlayer.cpp
++++ b/src/player/BufferPlayer.cpp
+@@ -707,6 +707,11 @@
+         gint video_disp_height = 0;
+         gint video_disp_width = 0;
+         connector->getVideoSize(video_disp_width, video_disp_height);
++        // waylandsink fails with "Window has no size set" without a render rectangle
++        if (!video_disp_width || !video_disp_height) {
++          video_disp_width = 1920;
++          video_disp_height = 1080;
++        }
+         if (video_disp_width && video_disp_height) {
+           gint display_x = (1920 - video_disp_width) / 2;
+           gint display_y = (1080 - video_disp_height) / 2;
+--- a/src/player/UriPlayer.cpp
++++ b/src/player/UriPlayer.cpp
+@@ -534,6 +534,11 @@
+         gint video_disp_height = 0;
+         gint video_disp_width = 0;
+         connector->getVideoSize(video_disp_width, video_disp_height);
++        // waylandsink fails with "Window has no size set" without a render rectangle
++        if (!video_disp_width || !video_disp_height) {
++          video_disp_width = 1920;
++          video_disp_height = 1080;
++        }
+         if (video_disp_width && video_disp_height) {
+           gint display_x = (1920 - video_disp_width) / 2;
+           gint display_y = (1080 - video_disp_height) / 2;
