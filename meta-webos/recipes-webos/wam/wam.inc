@@ -85,6 +85,14 @@ WEBOS_SYSTEMD_SCRIPT = "webapp-mgr.sh.in"
 
 install_units:append() {
     script=${D}${systemd_system_unitdir}/scripts/webapp-mgr.sh
+    service=${D}${systemd_system_unitdir}/webapp-mgr.service
+
+    # libcbe exports the old libwayland that is bundled with Chromium, so Mesa
+    # ends up using a mix of the two copies and WebAppMgr aborts when it destroys
+    # an event queue. Load the system libwayland-client first so both use it.
+    if [ -f "$service" ]; then
+        sed -i '/^ExecStart=/i Environment=LD_PRELOAD=${libdir}/libwayland-client.so.0' $service
+    fi
 
     if [ -f "$script" ]; then
         sed -i -e "s/NETWORK_STABLE_TIMEOUT/NETWORK_QUIET_TIMEOUT/gI" -e "s/network-stable-timeout/network-quiet-timeout/gI" $script
