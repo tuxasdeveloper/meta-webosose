@@ -23,6 +23,10 @@ inherit webos_program
 
 SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
 
+# The nyx-cmd plugins use symbols of the nyx-cmd executable. CMake no longer
+# exports them by default once CMAKE_POLICY_VERSION_MINIMUM is 3.4 or newer.
+EXTRA_OECMAKE += "-DCMAKE_ENABLE_EXPORTS=ON"
+
 inherit webos_systemd
 WEBOS_SYSTEMD_SERVICE = "nyx-utils.service.in"
 
