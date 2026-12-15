@@ -3,7 +3,7 @@
 AUTHOR = "Sushovan G <sushovan.g@lge.com>"
 
 LIC_FILES_CHKSUM += "${LIC_FILES_CHKSUM_OSS_PKG_INFO}"
-# License checksum for pulseaudio and kissfft
+# License checksum for pulseaudio and kissfft (oss-pkg-info.yaml comes from pulseaudio-webos)
 LIC_FILES_CHKSUM_OSS_PKG_INFO = "file://oss-pkg-info.yaml;md5=aad9c121c4d20efb9738300768a550c5"
 
 # This is blacklisted because of the license
@@ -11,19 +11,36 @@ DEPENDS:remove = "libatomic-ops"
 
 DEPENDS += "pmloglib tensorflow-lite flatbuffers webrtc-audio-processing-1 libpbnjson"
 
-WEBOS_VERSION = "15.0-60_81ec280919531a3a1bd4657b4d474ee826485ec7"
-EXTENDPRAUTO:append = "webos17"
+# webOS's PulseAudio (pulseaudio-webos) is a fork of PulseAudio 15.0. Build
+# upstream 17.0 with the webOS changes on top: the patch carries the changes
+# to upstream files, and the files that exist only in pulseaudio-webos are
+# copied from a checkout of it (listed in webos-only-files.txt).
+# pulseaudio-webos 15.0-60
+PULSEAUDIO_WEBOS_REV = "81ec280919531a3a1bd4657b4d474ee826485ec7"
+EXTENDPRAUTO:append = "webos1"
 
-inherit webos_enhanced_submissions
-
-inherit webos_public_repo
-
-WEBOS_REPO_NAME = "pulseaudio-webos"
 FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
-SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
-    file://0001-meson.build-use-C-17.patch \
+SRC_URI = "http://www.freedesktop.org/software/pulseaudio/releases/${BP}.tar.xz \
+    git://github.com/webosose/pulseaudio-webos.git;protocol=https;branch=master;name=webos;destsuffix=pulseaudio-webos \
+    file://webos-only-files.txt \
+    file://0001-webOS-changes-for-PulseAudio-17.0.patch \
 "
+SRCREV_webos = "${PULSEAUDIO_WEBOS_REV}"
+SRCREV_FORMAT = "webos"
 
+python do_unpack:append() {
+    import shutil
+    unpackdir = d.getVar("UNPACKDIR")
+    src = os.path.join(unpackdir, "pulseaudio-webos")
+    s = d.getVar("S")
+    with open(os.path.join(unpackdir, "webos-only-files.txt")) as f:
+        for name in f.read().split():
+            dest = os.path.join(s, name)
+            if os.path.exists(dest):
+                bb.fatal("%s already exists in PulseAudio %s" % (name, d.getVar("PV")))
+            bb.utils.mkdirhier(os.path.dirname(dest))
+            shutil.copy2(os.path.join(src, name), dest, follow_symlinks=False)
+}
 
 inherit webos_systemd
 WEBOS_SYSTEMD_SERVICE = "pulseaudio.service"
@@ -49,7 +66,7 @@ PACKAGECONFIG ??= "${@bb.utils.contains('DISTRO_FEATURES', 'bluetooth', 'bluez5'
 PACKAGECONFIG:append:rpi = " rpi"
 
 do_install:prepend() {
-    install -v -m 0644 ${S}/volatiles.04_pulse ${WORKDIR}/volatiles.04_pulse
+    install -v -m 0644 ${S}/volatiles.04_pulse ${UNPACKDIR}/volatiles.04_pulse
 }
 
 do_install:append() {
@@ -58,9 +75,9 @@ do_install:append() {
 }
 do_install:append:webos() {
     install -v -m 644 ${S}/palm/open_system.pa ${D}${sysconfdir}/pulse/system.pa
-    install -v -d ${D}${libdir}/pulse-15.0/modules/audioeffects/preprocess
-    install -v -m 644 ${S}/src/modules/preprocess-source/hann.txt ${D}${libdir}/pulse-15.0/modules/audioeffects/preprocess/hann.txt
-    install -v -m 644 ${S}/src/modules/preprocess-source/model_ecnr.tflite ${D}${libdir}/pulse-15.0/modules/audioeffects/preprocess/model_ecnr.tflite
+    install -v -d ${D}${libdir}/pulseaudio/modules/audioeffects/preprocess
+    install -v -m 644 ${S}/src/modules/preprocess-source/hann.txt ${D}${libdir}/pulseaudio/modules/audioeffects/preprocess/hann.txt
+    install -v -m 644 ${S}/src/modules/preprocess-source/model_ecnr.tflite ${D}${libdir}/pulseaudio/modules/audioeffects/preprocess/model_ecnr.tflite
     install -v -m 644 ${S}/src/modules/drc/sndfilter.txt ${D}${sysconfdir}/pulse/sndfilter.txt
     install -v -m 644 ${S}/src/modules/preprocess-source/config.txt ${D}${sysconfdir}/pulse/preprocessingAudioEffect.json
 }
@@ -68,7 +85,7 @@ do_install:append:qemuall() {
     install -v -m 644 ${S}/palm/qemux86_system.pa ${D}${sysconfdir}/pulse/system.pa
 }
 
-FILES:${PN} += "${libdir}/pulse-15.0/modules/audioeffects/preprocess/*"
+FILES:${PN} += "${libdir}/pulseaudio/modules/audioeffects/preprocess/*"
 
 
 RDEPENDS:pulseaudio-server:append:webos = "\
@@ -92,16 +109,6 @@ RDEPENDS:pulseaudio-server:append = "\
         pulseaudio-module-bluez5-discover \
     ', '', d)} \
 "
-
-# This is needed because pulseaudio.inc uses
-# "${libdir}/pulse-${PV}/modules/"
-# and our PV "15.0-34" doesn't match it, this can be dropped after upgrading to pulseaudio-16 which uses just ${libdir}/pulseaudio/modules/
-# https://git.openembedded.org/openembedded-core/commit/?id=e5399a09bf44700f97607b283379172dac0cf9c7
-python populate_packages:prepend() {
-    plugindir = d.expand('${libdir}/pulse-15.0/modules/')
-    do_split_packages(d, plugindir, r'^module-(.*)\.so$', 'pulseaudio-module-%s', 'PulseAudio module for %s', extra_depends='', prepend=True)
-    do_split_packages(d, plugindir, r'^lib(.*)\.so$', 'pulseaudio-lib-%s', 'PulseAudio library for %s', extra_depends='', prepend=True)
-}
 
 # QA Issue: pulseaudio-pa-info rdepends on bash, but it isn't a build dependency, missing bash in DEPENDS or PACKAGECONFIG? [build-deps]
 VIRTUAL-RUNTIME_bash ?= "bash"

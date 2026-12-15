@@ -1,0 +1,1378 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] webOS changes for PulseAudio 17.0
+
+The changes pulseaudio-webos (15.0-60) makes to upstream PulseAudio 15.0
+files, carried over to 17.0: palm policy, palm resampler, pre/post
+processing modules, raspberrypi and qemu tweaks, client.conf
+allow-autospawn-for-root, and the oe-core reproducibility patches.
+Files that exist only in pulseaudio-webos are copied in by the recipe
+(see webos-only-files.txt).
+
+Conflicts resolved against 17.0:
+- meson.build: keep upstream's cpuid.h check and version; add the
+  palm-resampler and rpi options and the webrtc/pbnjson dependencies
+  inside the daemon block.
+- src/modules/meson.build: keep upstream link_args, add -lm.
+- src/pulsecore/sink.c: keep webOS's removal of the rewind request when an
+  input is removed (17.0 moved that call).
+- src/pulsecore/resampler.c: keep 17.0's resampler code and add the palm
+  resampler. The unused inline copies of the other resamplers that
+  pulseaudio-webos carried are dropped.
+
+Upstream-Status: Inappropriate [webOS specific]
+---
+diff --git a/doxygen/meson.build b/doxygen/meson.build
+index afc0e4989..df55c83cb 100644
+--- a/doxygen/meson.build
++++ b/doxygen/meson.build
+@@ -6,5 +6,3 @@ doxygen_conf = configure_file(
+   configuration : cdata,
+ )
+ 
+-run_target('doxygen',
+-  command : ['doxygen', doxygen_conf])
+diff --git a/man/pulse-client.conf.5.xml.in b/man/pulse-client.conf.5.xml.in
+index 15f8776b0..9e3e70619 100644
+--- a/man/pulse-client.conf.5.xml.in
++++ b/man/pulse-client.conf.5.xml.in
+@@ -90,6 +90,15 @@ License along with PulseAudio; if not, see <http://www.gnu.org/licenses/>.
+       disable the unit with the "disable" command).</p>
+     </option>
+ 
++    <option>
++      <p><opt>allow-autospawn-for-root=</opt> Allow autospawning also for root.
++      Takes a boolean value, defaults to <opt>no</opt>. If the <opt>autospawn
++      </opt> option is disabled, this option has no effect. Autospawning for
++      root is disabled by default, because running PulseAudio as root will
++      interfere with regular users' PulseAudio instances. This option should be
++      enabled only in environments where there are no regular users at all.</p>
++    </option>
++
+     <option>
+       <p><opt>daemon-binary=</opt> Path to the PulseAudio daemon to
+       run when autospawning. Defaults to a path configured at compile
+diff --git a/meson.build b/meson.build
+index ba3d01dac..692fa5cb6 100644
+--- a/meson.build
++++ b/meson.build
+@@ -1,4 +1,4 @@
+-project('pulseaudio', 'c',
++project('pulseaudio', 'c', 'cpp',
+         version : run_command(find_program('git-version-gen'), join_paths(meson.current_source_dir(), '.tarball-version'), check : false).stdout().strip(),
+         meson_version : '>= 0.50.0',
+         default_options : [ 'c_std=gnu11', 'cpp_std=c++17' ]
+@@ -601,6 +601,18 @@ if get_option('ipv6')
+   cdata.set('HAVE_IPV6', 1)
+ endif
+ 
++### palm resampler ####
++
++if get_option('palm-resampler')
++   cdata.set('HAVE_PALM_RESAMPLER', 1)
++endif
++
++### raspberrypi ####
++
++if get_option('rpi')
++   cdata.set('HAVE_RPI', 1)
++endif
++
+ dbus_dep = dependency('dbus-1', version : '>= 1.4.12', required : get_option('dbus'))
+ if dbus_dep.found()
+   cdata.set('HAVE_DBUS', 1)
+@@ -677,6 +689,16 @@ if get_option('daemon')
+     cdata.set('STREAM_RESTORE_CLEAR_OLD_DEVICES', 1)
+   endif
+ 
++  webrtc_agc_dep = dependency('webrtc-audio-processing-1', version : '>= 1.0')
++  if webrtc_agc_dep.found()
++    cdata.set('HAVE_WEBRTC_AGC', 1)
++  endif
++
++  json_c_dep = dependency('pbnjson_cpp')
++  if json_c_dep.found()
++    cdata.set('HAVE_JSON_C', 1)
++  endif
++
+   if get_option('running-from-build-tree')
+     cdata.set('HAVE_RUNNING_FROM_BUILD_TREE', 1)
+   endif
+@@ -964,6 +986,7 @@ summary = [
+   'Enable D-Bus:                  @0@'.format(dbus_dep.found()),
+   'Enable GLib 2:                 @0@'.format(glib_dep.found()),
+   'Enable systemd integration:    @0@'.format(libsystemd_dep.found()),
++  'Enable palm-resampler:         @0@'.format(get_option('palm-resampler')),
+   'Enable FFTW:                   @0@'.format(fftw_dep.found()),
+   'Enable IPv6:                   @0@'.format(get_option('ipv6')),
+   'Enable Gcov coverage:          @0@'.format(get_option('gcov')),
+diff --git a/meson_options.txt b/meson_options.txt
+index 0ab985d2a..dfbf29d86 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -129,6 +129,12 @@ option('hal-compat',
+ option('ipv6',
+        type : 'boolean',
+        description : 'Optional IPv6 support')
++option('palm-resampler',
++       type : 'boolean',
++       description : 'Optional palm-resampler support')
++option('rpi',
++       type : 'boolean',
++       description : 'Optional rpi support')
+ option('jack',
+        type : 'feature', value : 'auto',
+        description : 'Optional JACK support')
+diff --git a/scripts/generate-map-file.sh b/scripts/generate-map-file.sh
+old mode 100755
+new mode 100644
+diff --git a/scripts/save-tarball-version.sh b/scripts/save-tarball-version.sh
+old mode 100755
+new mode 100644
+diff --git a/src/daemon/daemon-conf.c b/src/daemon/daemon-conf.c
+index ffef554be..4243c0eee 100644
+--- a/src/daemon/daemon-conf.c
++++ b/src/daemon/daemon-conf.c
+@@ -1,7 +1,7 @@
+ /***
+   This file is part of PulseAudio.
+ 
+-  Copyright 2004-2006 Lennart Poettering
++  Copyright 2004-2021 Lennart Poettering
+   Copyright 2006 Pierre Ossman <ossman@cendio.se> for Cendio AB
+ 
+   PulseAudio is free software; you can redistribute it and/or modify
+diff --git a/src/daemon/ltdl-bind-now.c b/src/daemon/ltdl-bind-now.c
+index 349257123..e86b436e3 100644
+--- a/src/daemon/ltdl-bind-now.c
++++ b/src/daemon/ltdl-bind-now.c
+@@ -52,6 +52,10 @@
+ #undef PA_BIND_NOW
+ #endif
+ 
++#ifdef HAVE_PALM_RESAMPLER
++#undef PA_BIND_NOW
++#endif
++
+ #ifdef PA_BIND_NOW
+ 
+ /*
+diff --git a/src/daemon/main.c b/src/daemon/main.c
+index 924a4d4aa..54b4c5b4a 100644
+--- a/src/daemon/main.c
++++ b/src/daemon/main.c
+@@ -1071,7 +1071,7 @@ int main(int argc, char *argv[]) {
+     pa_set_env_and_record("PULSE_SYSTEM", conf->system_instance ? "1" : "0");
+ 
+     pa_log_info("This is PulseAudio %s", PACKAGE_VERSION);
+-    pa_log_debug("Compilation CFLAGS: %s", PA_CFLAGS);
++    pa_log_debug("Compilation CFLAGS: ***");
+ 
+ #ifdef HAVE_LIBSAMPLERATE
+     pa_log_warn("Compiled with DEPRECATED libsamplerate support!");
+diff --git a/src/modules/bluetooth/rtp.h b/src/modules/bluetooth/rtp.h
+index d72c08526..ffb24bfa8 100644
+--- a/src/modules/bluetooth/rtp.h
++++ b/src/modules/bluetooth/rtp.h
+@@ -3,7 +3,7 @@
+  *  BlueZ - Bluetooth protocol stack for Linux
+  *
+  *  Copyright (C) 2004-2010  Marcel Holtmann <marcel@holtmann.org>
+- *  Copyright (C) 2019       Pali RohÃ¡r <pali.rohar@gmail.com>
++ *  Copyright (C) 2019       Pali Rohár <pali.rohar@gmail.com>
+  *
+  *
+  *  This library is free software; you can redistribute it and/or
+diff --git a/src/modules/meson.build b/src/modules/meson.build
+index 3636ce0de..fad1bac65 100644
+--- a/src/modules/meson.build
++++ b/src/modules/meson.build
+@@ -2,6 +2,18 @@ if host_machine.system() != 'windows'
+   subdir('rtp')
+ endif
+ 
++libpalm_policy_util = shared_library('palm-policy-util',
++  'module-palm-policy-util.c',
++  'module-palm-policy-util.h',
++  c_args : [pa_c_args, server_c_args],
++  link_args : [nodelete_link_args],
++  include_directories : [configinc, topinc],
++  dependencies : [libpulse_dep, libpulsecommon_dep, libpulsecore_dep],
++  install : true,
++  install_rpath : rpath_dirs,
++  install_dir : modlibexecdir,
++)
++
+ # module name, sources, [headers, extra flags, extra deps, extra libs]
+ all_modules = [
+   [ 'module-allow-passthrough', 'module-allow-passthrough.c' ],
+@@ -58,6 +70,7 @@ all_modules = [
+   [ 'module-virtual-sink', 'module-virtual-sink.c' ],
+   [ 'module-virtual-source', 'module-virtual-source.c' ],
+   [ 'module-volume-restore', 'module-volume-restore.c' ],
++	[ 'module-palm-policy', 'module-palm-policy.c', [], [], [alsa_dep], libpalm_policy_util ],
+ ]
+ 
+ if host_machine.system() == 'windows'
+@@ -289,6 +302,7 @@ if webrtc_dep.found()
+   module_echo_cancel_libs += [libwebrtc_util]
+ endif
+ 
++
+ all_modules += [
+   [ 'module-echo-cancel',
+     module_echo_cancel_sources + module_echo_cancel_orc_sources,
+@@ -299,6 +313,46 @@ all_modules += [
+   ]
+ ]
+ 
++
++# Module preprocess is quite modular itself and requires a section of its own
++module_preprocess = [
++  'preprocess-source/module_preprocess-source_c.h',
++  'preprocess-source/module-preprocess-source.c',
++  'preprocess-source/lge_preprocess.cc']
++
++all_modules += [
++  [ 'module-preprocess-source',
++    module_preprocess,
++    [],
++   [],
++    [speex_dep, ltdl_dep, webrtc_agc_dep,json_c_dep],
++   [libpalm_policy_util],
++  ]
++]
++
++module_postprocess_sink = [
++    'postprocess-sink/module-postprocess-sink.c',
++    'postprocess-sink/AudioPostProcess.c',
++    'postprocess-sink/common/biquad.c',
++    'postprocess-sink/module/BassBoost.c',
++    'postprocess-sink/module/Equalizer.c',
++    'postprocess-sink/module/DynamicRangeControl.c',
++    'postprocess-sink/module/drc/mem.c',
++    'postprocess-sink/module/drc/snd.c',
++    'postprocess-sink/module/drc/compressor.c',
++    'postprocess-sink/module/drc/drc_wrap.c',
++  ]
++
++  all_modules += [
++  [ 'module-postprocess-sink',
++    module_postprocess_sink,
++    [],
++    [],
++    [],
++    libpalm_policy_util,
++  ]
++]
++
+ # Generate a shared module object for each modules
+ 
+ # FIXME: Not all modules actually have a dep in modlibexecdir
+@@ -328,8 +382,226 @@ foreach m : all_modules
+     install_rpath : rpath_dirs,
+     install_dir : modlibexecdir,
+     dependencies : [thread_dep, libpulse_dep, libpulsecommon_dep, libpulsecore_dep, libintl_dep, platform_dep, platform_socket_dep] + extra_deps,
+-    link_args : [nodelete_link_args, no_undefined_args],
++    link_args : [nodelete_link_args, no_undefined_args, '-lm'],
+     link_with : extra_libs,
+     name_prefix : '',
+     implicit_include_directories : false)
+ endforeach
++
++libagc_src = [
++  'preprocess-source/lge_agc.cc'
++]
++libagc_src_h = [
++  'preprocess-source/lge_agc.h'
++]
++
++mod1 = shared_module('preprocess_gain_control',
++  libagc_src,
++  libagc_src_h,
++  include_directories : [configinc, topinc, include_directories('.')],
++  dependencies : [webrtc_agc_dep,libpulse_dep, libpulsecommon_dep, libpulsecore_dep],
++  link_with : [libpalm_policy_util],
++  install : true,
++  install_dir : join_paths(modlibexecdir, 'audioeffects/preprocess'))
++
++libecnr_src = [
++  'preprocess-source/lge_ecnr.cc'
++]
++libecnr_src_h = [
++  'preprocess-source/lge_ecnr.h'
++]
++
++mod1 = shared_module('preprocess_speech_enhancement',
++  libecnr_src,
++  libecnr_src_h,
++  include_directories : [configinc, topinc, include_directories('.')],
++  dependencies : [libpulse_dep, libpulsecommon_dep, libpulsecore_dep,speex_dep, ltdl_dep],
++  link_with : [],
++  install : true,
++  install_dir : join_paths(modlibexecdir, 'audioeffects/preprocess'))
++
++libbeamforming_src = [
++'preprocess-source/webrtc/base/checks.cc',
++'preprocess-source/lge_beamforming.cc',
++'preprocess-source/webrtc/common_audio/blocker.cc',
++'preprocess-source/webrtc/common_audio/blocker.h',
++'preprocess-source/webrtc/common_audio/audio_converter.cc',
++'preprocess-source/webrtc/common_audio/audio_converter.h',
++'preprocess-source/webrtc/common_audio/fft4g.c',
++'preprocess-source/webrtc/common_audio/fft4g.h',
++'preprocess-source/webrtc/common_audio/audio_ring_buffer.cc',
++'preprocess-source/webrtc/common_audio/audio_ring_buffer.h',
++'preprocess-source/webrtc/common_audio/audio_util.cc',
++'preprocess-source/webrtc/common_audio/channel_buffer.cc',
++'preprocess-source/webrtc/common_audio/channel_buffer.h',
++'preprocess-source/webrtc/common_audio/lapped_transform.cc',
++'preprocess-source/webrtc/common_audio/lapped_transform.h',
++'preprocess-source/webrtc/common_audio/real_fourier_ooura.cc',
++'preprocess-source/webrtc/common_audio/real_fourier_ooura.h',
++'preprocess-source/webrtc/common_audio/real_fourier_openmax.h',
++'preprocess-source/webrtc/common_audio/real_fourier.cc',
++'preprocess-source/webrtc/common_audio/real_fourier.h',
++'preprocess-source/webrtc/common_audio/ring_buffer.c',
++'preprocess-source/webrtc/common_audio/ring_buffer.h',
++'preprocess-source/webrtc/common_audio/sparse_fir_filter.cc',
++'preprocess-source/webrtc/common_audio/sparse_fir_filter.h',
++'preprocess-source/webrtc/common_audio/window_generator.cc',
++'preprocess-source/webrtc/common_audio/window_generator.h',
++'preprocess-source/webrtc/common_audio/include/audio_util.h',
++'preprocess-source/webrtc/common_audio/resampler/push_sinc_resampler.cc',
++'preprocess-source/webrtc/common_audio/resampler/push_sinc_resampler.h',
++'preprocess-source/webrtc/common_audio/resampler/resampler.cc',
++'preprocess-source/webrtc/common_audio/resampler/sinc_resampler.cc',
++'preprocess-source/webrtc/common_audio/resampler/sinc_resampler.h',
++'preprocess-source/webrtc/common_audio/resampler/include/resampler.h',
++'preprocess-source/webrtc/common_audio/signal_processing/copy_set_operations.c',
++'preprocess-source/webrtc/common_audio/signal_processing/cross_correlation.c',
++'preprocess-source/webrtc/common_audio/signal_processing/division_operations.c',
++'preprocess-source/webrtc/common_audio/signal_processing/dot_product_with_scale.c',
++'preprocess-source/webrtc/common_audio/signal_processing/downsample_fast.c',
++'preprocess-source/webrtc/common_audio/signal_processing/energy.c',
++'preprocess-source/webrtc/common_audio/signal_processing/get_scaling_square.c',
++'preprocess-source/webrtc/common_audio/signal_processing/min_max_operations.c',
++'preprocess-source/webrtc/common_audio/signal_processing/randomization_functions.c',
++'preprocess-source/webrtc/common_audio/signal_processing/resample_48khz.c',
++'preprocess-source/webrtc/common_audio/signal_processing/resample_by_2_internal.c',
++'preprocess-source/webrtc/common_audio/signal_processing/resample_by_2_internal.h',
++'preprocess-source/webrtc/common_audio/signal_processing/resample_by_2_mips.c',
++'preprocess-source/webrtc/common_audio/signal_processing/resample_by_2.c',
++'preprocess-source/webrtc/common_audio/signal_processing/resample_fractional.c',
++'preprocess-source/webrtc/common_audio/signal_processing/resample.c',
++'preprocess-source/webrtc/common_audio/signal_processing/spl_init.c',
++'preprocess-source/webrtc/common_audio/signal_processing/spl_sqrt.c',
++'preprocess-source/webrtc/common_audio/signal_processing/splitting_filter.c',
++'preprocess-source/webrtc/common_audio/signal_processing/vector_scaling_operations.c',
++'preprocess-source/webrtc/common_audio/signal_processing/include/signal_processing_library.h',
++'preprocess-source/webrtc/common_audio/signal_processing/include/spl_inl.h',
++'preprocess-source/webrtc/common_audio/vad/vad_core.c',
++'preprocess-source/webrtc/common_audio/vad/vad_core.h',
++'preprocess-source/webrtc/common_audio/vad/vad_filterbank.c',
++'preprocess-source/webrtc/common_audio/vad/vad_filterbank.h',
++'preprocess-source/webrtc/common_audio/vad/vad_gmm.c',
++'preprocess-source/webrtc/common_audio/vad/vad_gmm.h',
++'preprocess-source/webrtc/common_audio/vad/vad_sp.c',
++'preprocess-source/webrtc/common_audio/vad/vad_sp.h',
++'preprocess-source/webrtc/common_audio/vad/webrtc_vad.c',
++'preprocess-source/webrtc/common_audio/vad/include/webrtc_vad.h',
++'preprocess-source/webrtc/modules/audio_coding/codecs/isac/main/source/codec.h',
++'preprocess-source/webrtc/modules/audio_coding/codecs/isac/main/source/filter_functions.c',
++'preprocess-source/webrtc/modules/audio_coding/codecs/isac/main/source/filterbank_tables.c',
++'preprocess-source/webrtc/modules/audio_coding/codecs/isac/main/source/filterbank_tables.h',
++'preprocess-source/webrtc/modules/audio_coding/codecs/isac/main/source/filterbanks.c',
++'preprocess-source/webrtc/modules/audio_coding/codecs/isac/main/source/intialize.c',
++'preprocess-source/webrtc/modules/audio_coding/codecs/isac/main/source/lpc_analysis.c',
++'preprocess-source/webrtc/modules/audio_coding/codecs/isac/main/source/lpc_analysis.h',
++'preprocess-source/webrtc/modules/audio_coding/codecs/isac/main/source/os_specific_inline.h',
++'preprocess-source/webrtc/modules/audio_coding/codecs/isac/main/source/pitch_estimator.c',
++'preprocess-source/webrtc/modules/audio_coding/codecs/isac/main/source/pitch_estimator.h',
++'preprocess-source/webrtc/modules/audio_coding/codecs/isac/main/source/pitch_filter.c',
++'preprocess-source/webrtc/modules/audio_processing/audio_buffer.cc',
++'preprocess-source/webrtc/modules/audio_processing/audio_buffer.h',
++'preprocess-source/webrtc/modules/audio_processing/audio_processing_impl.cc',
++'preprocess-source/webrtc/modules/audio_processing/audio_processing_impl.h',
++'preprocess-source/webrtc/modules/audio_processing/gain_control_impl.cc',
++'preprocess-source/webrtc/modules/audio_processing/gain_control_impl.h',
++'preprocess-source/webrtc/modules/audio_processing/high_pass_filter_impl.cc',
++'preprocess-source/webrtc/modules/audio_processing/high_pass_filter_impl.h',
++'preprocess-source/webrtc/modules/audio_processing/level_estimator_impl.cc',
++'preprocess-source/webrtc/modules/audio_processing/level_estimator_impl.h',
++'preprocess-source/webrtc/modules/audio_processing/three_band_filter_bank.cc',
++'preprocess-source/webrtc/modules/audio_processing/three_band_filter_bank.h',
++'preprocess-source/webrtc/modules/audio_processing/agc/agc_manager_direct.cc',
++'preprocess-source/webrtc/modules/audio_processing/agc/agc_manager_direct.h',
++'preprocess-source/webrtc/modules/audio_processing/processing_component.cc',
++'preprocess-source/webrtc/modules/audio_processing/processing_component.h',
++'preprocess-source/webrtc/modules/audio_processing/rms_level.cc',
++'preprocess-source/webrtc/modules/audio_processing/rms_level.h',
++'preprocess-source/webrtc/modules/audio_processing/splitting_filter.cc',
++'preprocess-source/webrtc/modules/audio_processing/splitting_filter.h',
++'preprocess-source/webrtc/modules/audio_processing/agc/agc.cc',
++'preprocess-source/webrtc/modules/audio_processing/agc/agc.h',
++'preprocess-source/webrtc/modules/audio_processing/agc/histogram.cc',
++'preprocess-source/webrtc/modules/audio_processing/agc/histogram.h',
++'preprocess-source/webrtc/modules/audio_processing/agc/utility.cc',
++'preprocess-source/webrtc/modules/audio_processing/agc/utility.h',
++'preprocess-source/webrtc/modules/audio_processing/agc/legacy/analog_agc.c',
++'preprocess-source/webrtc/modules/audio_processing/agc/legacy/analog_agc.h',
++'preprocess-source/webrtc/modules/audio_processing/agc/legacy/digital_agc.c',
++'preprocess-source/webrtc/modules/audio_processing/agc/legacy/digital_agc.h',
++'preprocess-source/webrtc/modules/audio_processing/agc/legacy/gain_control.h',
++'preprocess-source/webrtc/modules/audio_processing/beamformer/array_util.cc',
++'preprocess-source/webrtc/modules/audio_processing/beamformer/array_util.h',
++'preprocess-source/webrtc/modules/audio_processing/beamformer/beamformer.h',
++'preprocess-source/webrtc/modules/audio_processing/beamformer/complex_matrix.h',
++'preprocess-source/webrtc/modules/audio_processing/beamformer/covariance_matrix_generator.cc',
++'preprocess-source/webrtc/modules/audio_processing/beamformer/covariance_matrix_generator.h',
++'preprocess-source/webrtc/modules/audio_processing/beamformer/doa.cc',
++'preprocess-source/webrtc/modules/audio_processing/beamformer/doa.h',
++'preprocess-source/webrtc/modules/audio_processing/beamformer/matrix.h',
++'preprocess-source/webrtc/modules/audio_processing/beamformer/nonlinear_beamformer.cc',
++'preprocess-source/webrtc/modules/audio_processing/beamformer/nonlinear_beamformer.h',
++'preprocess-source/webrtc/modules/audio_processing/utility/delay_estimator_internal.h',
++'preprocess-source/webrtc/modules/audio_processing/utility/delay_estimator_wrapper.c',
++'preprocess-source/webrtc/modules/audio_processing/utility/delay_estimator_wrapper.h',
++'preprocess-source/webrtc/modules/audio_processing/utility/delay_estimator.c',
++'preprocess-source/webrtc/modules/audio_processing/utility/delay_estimator.h',
++'preprocess-source/webrtc/modules/audio_processing/vad/gmm.cc',
++'preprocess-source/webrtc/modules/audio_processing/vad/gmm.h',
++'preprocess-source/webrtc/modules/audio_processing/vad/pitch_based_vad.cc',
++'preprocess-source/webrtc/modules/audio_processing/vad/pitch_based_vad.h',
++'preprocess-source/webrtc/modules/audio_processing/vad/pitch_internal.cc',
++'preprocess-source/webrtc/modules/audio_processing/vad/pitch_internal.h',
++'preprocess-source/webrtc/modules/audio_processing/vad/pole_zero_filter.cc',
++'preprocess-source/webrtc/modules/audio_processing/vad/pole_zero_filter.h',
++'preprocess-source/webrtc/modules/audio_processing/vad/standalone_vad.cc',
++'preprocess-source/webrtc/modules/audio_processing/vad/standalone_vad.h',
++'preprocess-source/webrtc/modules/audio_processing/vad/vad_audio_proc_internal.h',
++'preprocess-source/webrtc/modules/audio_processing/vad/vad_audio_proc.cc',
++'preprocess-source/webrtc/modules/audio_processing/vad/vad_audio_proc.h',
++'preprocess-source/webrtc/modules/audio_processing/vad/vad_circular_buffer.cc',
++'preprocess-source/webrtc/modules/audio_processing/vad/vad_circular_buffer.h',
++'preprocess-source/webrtc/modules/audio_processing/vad/voice_activity_detector.cc',
++'preprocess-source/webrtc/modules/audio_processing/vad/voice_activity_detector.h',
++'preprocess-source/webrtc/modules/audio_processing/include/audio_processing.h',
++'preprocess-source/webrtc/system_wrappers/include/aligned_malloc.h',
++'preprocess-source/webrtc/system_wrappers/include/critical_section_wrapper.h',
++'preprocess-source/webrtc/system_wrappers/source/aligned_malloc.cc',
++'preprocess-source/webrtc/system_wrappers/source/critical_section_posix.cc',
++'preprocess-source/webrtc/system_wrappers/source/critical_section_posix.h',
++'preprocess-source/webrtc/system_wrappers/source/critical_section.cc',
++]
++
++libbeamforming_src_h = [
++  'preprocess-source/lge_beamforming.h',
++]
++
++mod1 = shared_module('preprocess_beamforming',
++  libbeamforming_src,
++  libbeamforming_src_h,
++  include_directories : [configinc, topinc, include_directories('.')],
++  dependencies : [libpulse_dep, libpulsecommon_dep, libpulsecore_dep],
++  link_with : [],
++  install : true,
++  install_dir : join_paths(modlibexecdir, 'audioeffects/preprocess'))
++
++
++# libmodule_ec_nr_source
++ec_nr = [
++  'preprocess-source/shecnr/kiss_fft.c',
++  'preprocess-source/shecnr/module_ecnr_c.cc',
++  'preprocess-source/shecnr/module_ecnr.cc',
++]
++ec_nr_h = [
++  'preprocess-source/shecnr/_kiss_fft_guts.h',
++  'preprocess-source/shecnr/kiss_fft_log.h',
++  'preprocess-source/shecnr/kiss_fft.h',
++  'preprocess-source/shecnr/module_ecnr_c.h',
++  'preprocess-source/shecnr/module_ecnr.h',
++]
++tflite_dep = dependency('tensorflowlite')
++mod = shared_module('module_ec_nr',
++  ec_nr,
++  ec_nr_h,
++  dependencies : [tflite_dep],
++  install : true,
++  install_dir : join_paths(modlibexecdir, 'audioeffects/preprocess'))
+diff --git a/src/pulse/client-conf.c b/src/pulse/client-conf.c
+index 1daaf9111..fd8a87d47 100644
+--- a/src/pulse/client-conf.c
++++ b/src/pulse/client-conf.c
+@@ -139,6 +139,7 @@ void pa_client_conf_load(pa_client_conf *c, bool load_from_x11, bool load_from_e
+         { "default-server",         pa_config_parse_string,   &c->default_server, NULL },
+         { "default-dbus-server",    pa_config_parse_string,   &c->default_dbus_server, NULL },
+         { "autospawn",              pa_config_parse_bool,     &c->autospawn, NULL },
++        { "allow-autospawn-for-root", pa_config_parse_bool,   &c->allow_autospawn_for_root, NULL },
+         { "cookie-file",            pa_config_parse_string,   &c->cookie_file_from_client_conf, NULL },
+         { "disable-shm",            pa_config_parse_bool,     &c->disable_shm, NULL },
+         { "enable-shm",             pa_config_parse_not_bool, &c->disable_shm, NULL },
+diff --git a/src/pulse/client-conf.h b/src/pulse/client-conf.h
+index 7691ec79d..19db7ed92 100644
+--- a/src/pulse/client-conf.h
++++ b/src/pulse/client-conf.h
+@@ -38,6 +38,7 @@ typedef struct pa_client_conf {
+     char *cookie_file_from_application;
+     char *cookie_file_from_client_conf;
+     bool autospawn, disable_shm, disable_memfd, auto_connect_localhost, auto_connect_display;
++    bool allow_autospawn_for_root;
+     size_t shm_size;
+ } pa_client_conf;
+ 
+diff --git a/src/pulse/client.conf.in b/src/pulse/client.conf.in
+index 26b7790aa..69830efd2 100644
+--- a/src/pulse/client.conf.in
++++ b/src/pulse/client.conf.in
+@@ -23,6 +23,7 @@
+ ; default-dbus-server =
+ 
+ ; autospawn = yes
++; allow-autospawn-for-root = no
+ ; daemon-binary = @PA_BINARY@
+ ; extra-arguments = --log-target=syslog
+ 
+diff --git a/src/pulse/context.c b/src/pulse/context.c
+index e535d044f..963208ef9 100644
+--- a/src/pulse/context.c
++++ b/src/pulse/context.c
+@@ -1052,7 +1052,7 @@ int pa_context_connect(
+     if (!(flags & PA_CONTEXT_NOAUTOSPAWN) && c->conf->autospawn) {
+ 
+ #ifdef HAVE_GETUID
+-        if (getuid() == 0)
++        if (!c->conf->allow_autospawn_for_root && getuid() == 0)
+             pa_log_debug("Not doing autospawn since we are root.");
+         else {
+             c->do_autospawn = true;
+diff --git a/src/pulse/map-file b/src/pulse/map-file
+index 3df03cdd3..014529106 100644
+--- a/src/pulse/map-file
++++ b/src/pulse/map-file
+@@ -283,6 +283,8 @@ pa_simple_get_latency;
+ pa_simple_new;
+ pa_simple_read;
+ pa_simple_write;
++pa_simple_cork;
++pa_simple_is_corked;
+ pa_stream_begin_write;
+ pa_stream_cancel_write;
+ pa_stream_connect_playback;
+diff --git a/src/pulse/proplist.h b/src/pulse/proplist.h
+index 7cd36f163..ad64512e6 100644
+--- a/src/pulse/proplist.h
++++ b/src/pulse/proplist.h
+@@ -273,6 +273,10 @@ PA_C_DECL_BEGIN
+ /** For a bluez device: the currently selected codec name. \since 15.0 */
+ #define PA_PROP_BLUETOOTH_CODEC                "bluetooth.codec"
+ 
++/** For webex calls, the preferred device property used to set the actual name of sound output/input to be used */
++#define PA_PROP_PREFERRED_DEVICE               "preferred.device"
++
++
+ /** A property list object. Basically a dictionary with ASCII strings
+  * as keys and arbitrary data as values. \since 0.9.11 */
+ typedef struct pa_proplist pa_proplist;
+diff --git a/src/pulse/simple.c b/src/pulse/simple.c
+index 38881de64..984292595 100644
+--- a/src/pulse/simple.c
++++ b/src/pulse/simple.c
+@@ -32,6 +32,7 @@
+ 
+ #include <pulsecore/log.h>
+ #include <pulsecore/macro.h>
++#include <pulsecore/native-common.h>
+ 
+ #include "simple.h"
+ 
+@@ -100,6 +101,14 @@ static void context_state_cb(pa_context *c, void *userdata) {
+     }
+ }
+ 
++static void success_context_cb(pa_stream *c, int success, void *userdata) {
++    pa_simple *p = userdata;
++    pa_assert(c);
++    pa_assert(p);
++    p->operation_success = success;
++    pa_threaded_mainloop_signal(p->mainloop, 0);
++}
++
+ static void stream_state_cb(pa_stream *s, void * userdata) {
+     pa_simple *p = userdata;
+     pa_assert(s);
+@@ -370,6 +379,40 @@ unlock_and_fail:
+     return -1;
+ }
+ 
++int pa_simple_cork(pa_simple *p, int cork, int *rerror) {
++    pa_operation *o = NULL;
++
++    pa_assert(p);
++
++    pa_threaded_mainloop_lock(p->mainloop);
++    CHECK_DEAD_GOTO(p, rerror, unlock_and_fail);
++
++    o = pa_stream_cork(p->stream, cork, success_context_cb, p);
++    CHECK_SUCCESS_GOTO(p, rerror, o, unlock_and_fail);
++
++    p->operation_success = 0;
++    while (pa_operation_get_state(o) == PA_OPERATION_RUNNING) {
++        pa_threaded_mainloop_wait(p->mainloop);
++        CHECK_DEAD_GOTO(p, rerror, unlock_and_fail);
++    }
++    CHECK_SUCCESS_GOTO(p, rerror, p->operation_success, unlock_and_fail);
++
++    pa_operation_unref(o);
++    pa_threaded_mainloop_unlock(p->mainloop);
++
++    return 0;
++
++unlock_and_fail:
++
++    if (o) {
++        pa_operation_cancel(o);
++        pa_operation_unref(o);
++    }
++
++    pa_threaded_mainloop_unlock(p->mainloop);
++    return -1;
++}
++
+ static void success_cb(pa_stream *s, int success, void *userdata) {
+     pa_simple *p = userdata;
+ 
+diff --git a/src/pulse/simple.h b/src/pulse/simple.h
+index 44ae65d85..69dfc2446 100644
+--- a/src/pulse/simple.h
++++ b/src/pulse/simple.h
+@@ -28,6 +28,7 @@
+ #include <pulse/def.h>
+ #include <pulse/cdecl.h>
+ #include <pulse/version.h>
++#include <pulse/proplist.h>
+ 
+ /** \page simple Simple API
+  *
+@@ -133,6 +134,12 @@ void pa_simple_free(pa_simple *s);
+ /** Write some data to the server. Returns zero on success, negative on error. */
+ int pa_simple_write(pa_simple *s, const void *data, size_t bytes, int *error);
+ 
++/** Cork on=1/off=0 stream */
++int pa_simple_cork(pa_simple *p, int cork, int *rerror);
++
++/** Check whether stream is corked or not */
++int pa_simple_is_corked(pa_simple *p);
++
+ /** Wait until all data already written is played by the daemon.
+  * Returns zero on success, negative on error. */
+ int pa_simple_drain(pa_simple *s, int *error);
+diff --git a/src/pulsecore/cpu-arm.c b/src/pulsecore/cpu-arm.c
+index 122a72b02..2a7c42dfe 100644
+--- a/src/pulsecore/cpu-arm.c
++++ b/src/pulsecore/cpu-arm.c
+@@ -94,10 +94,17 @@ void pa_cpu_get_arm_flags(pa_cpu_arm_flag_t *flags) {
+     /* get the CPU architecture */
+     if ((line = get_cpuinfo_line(cpuinfo, "CPU architecture"))) {
+         arch = strtoul(line, NULL, 0);
++#ifdef HAVE_PALM_RESAMPLER
++        if (arch >= 7)
++            *flags |= PA_CPU_ARM_V7;
++        else if (6 == arch)
++            *flags |= PA_CPU_ARM_V6;
++#else
+         if (arch >= 6)
+             *flags |= PA_CPU_ARM_V6;
+         if (arch >= 7)
+             *flags |= PA_CPU_ARM_V7;
++#endif
+ 
+         pa_xfree(line);
+     }
+diff --git a/src/pulsecore/fdsem.c b/src/pulsecore/fdsem.c
+index 5fc22975a..aa99468a3 100644
+--- a/src/pulsecore/fdsem.c
++++ b/src/pulsecore/fdsem.c
+@@ -39,6 +39,10 @@
+ #include <pulsecore/pipe.h>
+ #endif
+ 
++#ifdef HAVE_PALM_RESAMPLER
++#undef HAVE_SYS_EVENTED_H
++#endif
++
+ #ifdef HAVE_SYS_EVENTFD_H
+ #include <sys/eventfd.h>
+ #endif
+diff --git a/src/pulsecore/meson.build b/src/pulsecore/meson.build
+index b37fec499..3caa0ece7 100644
+--- a/src/pulsecore/meson.build
++++ b/src/pulsecore/meson.build
+@@ -16,6 +16,7 @@ libpulsecore_sources = [
+   'device-port.c',
+   'database.c',
+   'ffmpeg/resample2.c',
++	'palm/palm-resampler.c',
+   'filter/biquad.c',
+   'filter/crossover.c',
+   'filter/lfe-filter.c',
+diff --git a/src/pulsecore/mutex-posix.c b/src/pulsecore/mutex-posix.c
+index 86f029c7c..ac68eb715 100644
+--- a/src/pulsecore/mutex-posix.c
++++ b/src/pulsecore/mutex-posix.c
+@@ -50,7 +50,9 @@ pa_mutex* pa_mutex_new(bool recursive, bool inherit_priority) {
+ 
+     if (recursive)
+         pa_assert_se(pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE) == 0);
+-
++#ifdef PALM_UNMODIFIED_CODE
++/* Palm (15/4/08): It seems like PRIO_INHERIT doesn't work on ARM, causing
++ * a hang in pthread_cond_wait() */
+ #ifdef HAVE_PTHREAD_PRIO_INHERIT
+     if (inherit_priority) {
+         r = pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT);
+@@ -75,6 +77,10 @@ pa_mutex* pa_mutex_new(bool recursive, bool inherit_priority) {
+         pa_assert_se(pthread_mutex_init(&m->mutex, &attr) == 0);
+     }
+ #endif
++#else
++    m = pa_xnew(pa_mutex, 1);
++    pa_assert_se(pthread_mutex_init(&m->mutex, &attr) == 0);
++#endif /*PALM_UNMODIFIED_CODE*/
+ 
+     return m;
+ }
+diff --git a/src/pulsecore/pstream.c b/src/pulsecore/pstream.c
+index ff62f464b..4ab5c1579 100644
+--- a/src/pulsecore/pstream.c
++++ b/src/pulsecore/pstream.c
+@@ -197,7 +197,7 @@ struct pa_pstream {
+  * REGISTER_MEMFD_SHMID command is sent, with the pool's memfd fd, very early
+  * on. This command has an ID that uniquely identifies the pool in question.
+  * Further pool's block references can then be exclusively done using such ID;
+- * the fd can be safely closed â€“ on both ends â€“ afterwards.
++ * the fd can be safely closed – on both ends – afterwards.
+  *
+  * On the sending side of this command, we want to close the passed fds
+  * directly after being sent. Meanwhile we're only allowed to asynchronously
+diff --git a/src/pulsecore/resampler.c b/src/pulsecore/resampler.c
+index ba18c92c4..39a78226f 100644
+--- a/src/pulsecore/resampler.c
++++ b/src/pulsecore/resampler.c
+@@ -32,6 +32,12 @@
+ #include <pulsecore/core-util.h>
+ 
+ #include "resampler.h"
++#include "ffmpeg/avcodec.h"
++#include <speex/speex_resampler.h>
++#ifdef HAVE_PALM_RESAMPLER
++#include "palm/palm-filters.h"
++#define PALM_SAMPLE_RATES 11
++#endif
+ 
+ /* Number of samples of extra space we allow the resamplers to return */
+ #define EXTRA_FRAMES 128
+@@ -40,6 +46,10 @@ struct ffmpeg_data { /* data specific to ffmpeg */
+     struct AVResampleContext *state;
+ };
+ 
++#ifdef HAVE_PALM_RESAMPLER
++static int palm_init(pa_resampler *r); /* Palm resampler */
++#endif
++
+ static int copy_init(pa_resampler *r);
+ 
+ static void setup_remap(const pa_resampler *r, pa_remap_t *m, bool *lfe_remixed);
+@@ -111,6 +121,9 @@ static int (* const init_table[])(pa_resampler *r) = {
+     [PA_RESAMPLER_AUTO]                    = NULL,
+     [PA_RESAMPLER_COPY]                    = copy_init,
+     [PA_RESAMPLER_PEAKS]                   = pa_resampler_peaks_init,
++#ifdef HAVE_PALM_RESAMPLER
++    [PA_RESAMPLER_PALM]                    = palm_init,
++#endif
+ #ifdef HAVE_SOXR
+     [PA_RESAMPLER_SOXR_MQ]                 = pa_resampler_soxr_init,
+     [PA_RESAMPLER_SOXR_HQ]                 = pa_resampler_soxr_init,
+@@ -140,6 +153,12 @@ static void calculate_gcd(pa_resampler *r) {
+     r->gcd = gcd;
+ }
+ 
++#ifdef HAVE_PALM_RESAMPLER
++static int available_sample_rates[PALM_SAMPLE_RATES] = {
++    8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000
++};
++#endif
++
+ static pa_resample_method_t choose_auto_resampler(pa_resample_flags_t flags) {
+     pa_resample_method_t method;
+ 
+@@ -159,11 +178,35 @@ static pa_resample_method_t fix_method(
+                 const uint32_t rate_a,
+                 const uint32_t rate_b) {
+ 
++#ifdef HAVE_PALM_RESAMPLER
++    int index, valida = 0, validb = 0;
++#endif
++
+     pa_assert(pa_sample_rate_valid(rate_a));
+     pa_assert(pa_sample_rate_valid(rate_b));
+     pa_assert(method >= 0);
+     pa_assert(method < PA_RESAMPLER_MAX);
+ 
++#ifdef HAVE_PALM_RESAMPLER
++    if (method == PA_RESAMPLER_PALM) {
++        for (index = 0; index < PALM_SAMPLE_RATES; index++) {
++            if (rate_a == available_sample_rates[index]) {
++                valida = 1;
++                break;
++            }
++        }
++
++        if ((rate_b == 44100) || (rate_b == 48000)) {
++            validb = 1;
++        }
++
++        if (!(valida && validb)) {
++            pa_log_info("Will try to use 'speex-fixed-0', because sample rate is not supported for palm-resampler");
++            method = PA_RESAMPLER_SPEEX_FIXED_BASE;
++        }
++    }
++#endif
++
+     if (!(flags & PA_RESAMPLER_VARIABLE_RATE) && rate_a == rate_b) {
+         pa_log_info("Forcing resampler 'copy', because of fixed, identical sample rates.");
+         method = PA_RESAMPLER_COPY;
+@@ -290,11 +333,17 @@ static pa_sample_format_t choose_work_format(
+     switch (method) {
+         /* This block is for resampling functions that only
+          * support the S16 sample format. */
+-        case PA_RESAMPLER_SPEEX_FIXED_BASE:
++        case PA_RESAMPLER_SPEEX_FIXED_BASE:     /* fall through */
+         case PA_RESAMPLER_FFMPEG:
+             work_format = PA_SAMPLE_S16NE;
+             break;
+ 
++#ifdef HAVE_PALM_RESAMPLER
++        case PA_RESAMPLER_PALM:
++            work_format = PA_SAMPLE_S16LE;
++            break;
++#endif
++
+         /* This block is for resampling functions that support
+          * any sample format. */
+         case PA_RESAMPLER_COPY:
+@@ -807,9 +856,12 @@ static const char * const resample_methods[] = {
+     "auto",
+     "copy",
+     "peaks",
+-    "soxr-mq",
+-    "soxr-hq",
+-    "soxr-vhq"
++#ifdef HAVE_PALM_RESAMPLER
++    "palm",
++#endif
++   "soxr-mq",
++   "soxr-hq",
++   "soxr-vhq"
+ };
+ 
+ const char *pa_resample_method_to_string(pa_resample_method_t m) {
+@@ -1681,6 +1733,312 @@ size_t pa_resampler_get_max_history(pa_resampler *r) {
+     return (uint64_t) PA_RESAMPLER_MAX_DELAY_USEC * r->i_ss.rate * 3 / PA_USEC_PER_SEC / 2;
+ }
+ 
++#ifdef HAVE_PALM_RESAMPLER
++/*** Palm Sample Rate Conversion implementation ***/
++static unsigned palm_resample(pa_resampler *r, const pa_memchunk *input, unsigned in_n_frames, pa_memchunk *output, unsigned *out_n_frames) {
++
++    pa_assert(r);
++    palm_resampler *pr = r->palm.state;
++    unsigned int c, i, channels = r->work_channels;
++    int out_frames = *out_n_frames, stages = pr->stages;
++    int16_t *in, *out;
++
++    /* Acquire a block of memory for input and output buffer. This is
++       provided by pulseaudio and a release must be done for every acquire */
++    in  = (int16_t *)((uint8_t *)pa_memblock_acquire(input->memblock) + input->index);
++    out = (int16_t *)((uint8_t *)pa_memblock_acquire(output->memblock) + output->index);
++
++    for (c = 0; c < channels; c++, in++, out++) {
++        int16_t *x, *y;
++        pa_memblock *x_memblock, *y_memblock;
++
++        /* Temporary buffers for processing data */
++        x_memblock = pa_memblock_new(r->mempool, in_n_frames * sizeof(int16_t));
++        x = (int16_t *)((uint8_t *)pa_memblock_acquire(x_memblock));
++        y_memblock = pa_memblock_new(r->mempool, out_frames * sizeof(int16_t));
++        y = (int16_t *)((uint8_t *)pa_memblock_acquire(y_memblock));
++
++        /* un-interleave data from input buffer*/
++        for (i = 0; i < in_n_frames; i++) {
++            x[i] = in[i*channels];
++        }
++
++        palm_polyphase(x, y, in_n_frames, out_n_frames, pr, c, 0);
++
++        if (stages == 2) {
++            memcpy(x, y, *out_n_frames << 1);
++            palm_polyphase(x, y, *out_n_frames, out_n_frames, pr, c, 1);
++        }
++
++        /* interleave data to output buffer */
++        for (i = 0; i < *out_n_frames; i++) {
++            out[i*channels] = *y++;
++        }
++
++        pa_memblock_release(x_memblock);
++        pa_memblock_unref(x_memblock);
++        pa_memblock_release(y_memblock);
++        pa_memblock_unref(y_memblock);
++    }
++
++    pa_memblock_release(input->memblock);
++    pa_memblock_release(output->memblock);
++    return 0;
++}
++
++static void palm_update_rates(pa_resampler *r) {
++    pa_assert(r);
++    pa_assert(r->palm.state);
++
++    int i, j;
++    int difference;
++    palm_resampler *pr;
++
++    pr = r->palm.state;
++    pr->channels = r->o_ss.channels;
++    difference = (int)(r->o_ss.rate) - (int)(r->i_ss.rate);
++
++    switch (difference) {
++    case -48000:    /* 96 kHz -> 48 kHz */
++        set_palm_resampler(pr, 1, 1, 2, 24, poly_fixed_2_1_24, 0, 0, 0, NULL);
++        break;
++    case -40200:    /* 88.2 kHz -> 48 kHz */
++        set_palm_resampler(pr, 2, 49, 160, 24, poly_fixed_160_147_24, 1, 6, 24, poly_fixed_6_1_24);
++        break;
++    case 3900:      /* 44.1 kHz -> 48 kHz */
++        set_palm_resampler(pr, 1, 160, 147, 24, poly_fixed_160_147_24, 0, 0, 0, NULL);
++        break;
++    case 16000:     /* 32 kHz -> 48 kHz */
++        set_palm_resampler(pr, 1, 3, 2, 24, poly_fixed_3_1_24, 0, 0, 0, NULL);
++        break;
++    case 24000:     /* 24 kHz -> 48 kHz */
++        set_palm_resampler(pr, 1, 2, 1, 24, poly_fixed_2_1_24, 0, 0, 0, NULL);
++        break;
++    case 25950:     /* 22.05 kHz -> 48 kHz */
++        set_palm_resampler(pr, 2, 2, 1, 24, poly_fixed_2_1_24, 160, 147, 24, poly_fixed_160_147_24);
++        break;
++    case 32000:     /* 16 kHz -> 48 kHz */
++        set_palm_resampler(pr, 1, 3, 1, 24, poly_fixed_3_1_24, 0, 0, 0, NULL);
++        break;
++    case 36000:     /* 12 kHz -> 48 kHz */
++        set_palm_resampler(pr, 1, 4, 1, 24, poly_fixed_4_1_24, 0, 0, 0, NULL);
++        break;
++    case 36975:     /* 11.025 kHz -> 48 kHz */
++        set_palm_resampler(pr, 2, 4, 3, 24, poly_fixed_4_1_24, 160, 49, 24, poly_fixed_160_147_24);
++        break;
++    case 40000:     /* 8 kHz -> 48 kHz */
++        set_palm_resampler(pr, 1, 6, 1, 24, poly_fixed_6_1_24, 0, 0, 0, NULL);
++        break;
++    case -51900:    /* 96 kHz -> 44.1 kHz */
++        set_palm_resampler(pr, 2, 147, 160, 28, poly_fixed_147_160_28, 1, 2, 24, poly_fixed_2_1_24);
++        break;
++    case -44100:    /* 88.2 kHz -> 44.1 kHz */
++        set_palm_resampler(pr, 1, 1, 2, 24, poly_fixed_2_1_24, 0, 0, 0, NULL);
++        break;
++    case -3900:     /* 48 kHz -> 44.1 kHz */
++        set_palm_resampler(pr, 1, 147, 160, 28, poly_fixed_147_160_28, 0, 0, 0, NULL);
++        break;
++    case 12100:     /* 32 kHz -> 44.1 kHz */
++        set_palm_resampler(pr, 2, 3, 2, 24, poly_fixed_3_1_24, 147, 160, 28, poly_fixed_147_160_28);
++        break;
++    case 20100:     /* 24 kHz -> 44.1 kHz */
++        set_palm_resampler(pr, 1, 147, 80, 24, poly_fixed_147_80_24, 0, 0, 0, NULL);
++        break;
++    case 22050:     /* 22.05 kHz -> 44.1 kHz */
++        set_palm_resampler(pr, 1, 2, 1, 24, poly_fixed_2_1_24, 0, 0, 0, NULL);
++        break;
++    case 28100:     /* 16 kHz -> 44.1 kHz */
++        set_palm_resampler(pr, 2, 3, 2, 24, poly_fixed_3_1_24, 147, 80, 24, poly_fixed_147_80_24);
++        break;
++    case 32100:     /* 12 kHz -> 44.1 kHz */
++        set_palm_resampler(pr, 1, 147, 40, 24, poly_fixed_147_80_24, 0, 0, 0, NULL);
++        break;
++    case 33075:     /* 11.025 kHz -> 44.1 kHz */
++        set_palm_resampler(pr, 2, 2, 1, 24, poly_fixed_2_1_24, 2, 1, 24, poly_fixed_2_1_24);
++        break;
++    case 36100:     /* 8 kHz -> 44.1 kHz */
++        set_palm_resampler(pr, 2, 3, 2, 24, poly_fixed_3_1_24, 147, 40, 24, poly_fixed_147_80_24);
++        break;
++    default:
++        pa_log("sample rate not supported!");
++        break;
++    }
++
++    for (i = 0; i < pr->channels; i++) {
++        for (j = 0; j < pr->stages; j++) {
++            pr->poly->phase[j][i] = 0;
++            pr->poly->states[j][i] = (int16_t *)pa_xrealloc(pr->poly->states[j][i], sizeof(int16_t) * pr->poly->taps[j]);
++        }
++    }
++}
++
++static void palm_free(pa_resampler *r) {
++    pa_assert(r);
++
++    int i, j;
++    palm_resampler *pr = r->palm.state;
++
++    if (!(r->palm.state))
++        return;
++    else {
++        for (i = 0; i < pr->channels; i++) {
++            for (j = 0; j < pr->stages; j++) {
++                if (pr->poly->states[j][i])
++                    pa_xfree(pr->poly->states[j][i]);
++            }
++        }
++
++        for (j = 0; j < pr->stages; j++) {
++            if (pr->poly->states[j])
++                pa_xfree(pr->poly->states[j]);
++            if (pr->poly->phase[j])
++                pa_xfree(pr->poly->phase[j]);
++        }
++
++        if (pr->poly)
++            pa_xfree(pr->poly);
++
++        pa_xfree(r->palm.state);
++    }
++}
++
++static void palm_reset(pa_resampler *r) {
++    pa_assert(r);
++    int i, j;
++    palm_resampler *pr = r->palm.state;
++
++    pa_log_info("resetting palm resampler");
++    /* reset data by clearing filter states and phase numbers */
++
++    for (i = 0; i < pr->channels; i++) {
++        for (j = 0; j < pr->stages; j++) {
++            pr->poly->phase[j][i] = 0;
++            memset(pr->poly->states[j][i], 0, sizeof(int16_t)*pr->poly->taps[j]);
++        }
++    }
++}
++
++static int palm_init(pa_resampler *r) {
++    pa_assert(r);
++    int i, j;
++    int difference;
++    palm_resampler *pr;
++
++    pa_log_info("initializing palm resampler");
++
++    if (r->method == PA_RESAMPLER_PALM) {
++        r->impl.resample = palm_resample;
++        r->impl.free = palm_free;
++        r->impl.update_rates = palm_update_rates;
++        r->impl.reset = palm_reset;
++    }
++
++    r->palm.state = (palm_resampler *)(pa_xmalloc(sizeof(palm_resampler)));
++
++    pr = r->palm.state;
++
++    if (r->palm.state != NULL) {
++
++        difference = (int)(r->o_ss.rate) - (int)(r->i_ss.rate);
++
++        pr->channels = r->o_ss.channels;
++
++        pr->poly = (palm_filter *)pa_xmalloc(sizeof(palm_filter));
++
++        switch (difference) {
++        case -48000:    /* 96 kHz -> 48 kHz */
++            set_palm_resampler(pr, 1, 1, 2, 24, poly_fixed_2_1_24, 0, 0, 0, NULL);
++            break;
++        case -40200:    /* 88.2 kHz -> 48 kHz */
++            set_palm_resampler(pr, 2, 49, 160, 24, poly_fixed_160_147_24, 1, 6, 24, poly_fixed_6_1_24);
++            break;
++        case 3900:      /* 44.1 kHz -> 48 kHz */
++            set_palm_resampler(pr, 1, 160, 147, 24, poly_fixed_160_147_24, 0, 0, 0, NULL);
++            break;
++        case 16000:     /* 32 kHz -> 48 kHz */
++            set_palm_resampler(pr, 1, 3, 2, 24, poly_fixed_3_1_24, 0, 0, 0, NULL);
++            break;
++        case 24000:     /* 24 kHz -> 48 kHz */
++            set_palm_resampler(pr, 1, 2, 1, 24, poly_fixed_2_1_24, 0, 0, 0, NULL);
++            break;
++        case 25950:     /* 22.05 kHz -> 48 kHz */
++            set_palm_resampler(pr, 2, 2, 1, 24, poly_fixed_2_1_24, 160, 147, 24, poly_fixed_160_147_24);
++            break;
++        case 32000:     /* 16 kHz -> 48 kHz */
++            set_palm_resampler(pr, 1, 3, 1, 24, poly_fixed_3_1_24, 0, 0, 0, NULL);
++            break;
++        case 36000:     /* 12 kHz -> 48 kHz */
++            set_palm_resampler(pr, 1, 4, 1, 24, poly_fixed_4_1_24, 0, 0, 0, NULL);
++            break;
++        case 36975:     /* 11.025 kHz -> 48 kHz */
++            set_palm_resampler(pr, 2, 4, 3, 24, poly_fixed_4_1_24, 160, 49, 24, poly_fixed_160_147_24);
++            break;
++        case 40000:     /* 8 kHz -> 48 kHz */
++            set_palm_resampler(pr, 1, 6, 1, 24, poly_fixed_6_1_24, 0, 0, 0, NULL);
++            break;
++        case -51900:    /* 96 kHz -> 44.1 kHz */
++            set_palm_resampler(pr, 2, 147, 160, 28, poly_fixed_147_160_28, 1, 2, 24, poly_fixed_2_1_24);
++            break;
++        case -44100:    /* 88.2 kHz -> 44.1 kHz */
++            set_palm_resampler(pr, 1, 1, 2, 24, poly_fixed_2_1_24, 0, 0, 0, NULL);
++            break;
++        case -3900:     /* 48 kHz -> 44.1 kHz */
++            set_palm_resampler(pr, 1, 147, 160, 28, poly_fixed_147_160_28, 0, 0, 0, NULL);
++            break;
++        case 12100:     /* 32 kHz -> 44.1 kHz */
++            set_palm_resampler(pr, 2, 3, 2, 24, poly_fixed_3_1_24, 147, 160, 28, poly_fixed_147_160_28);
++            break;
++        case 20100:     /* 24 kHz -> 44.1 kHz */
++            set_palm_resampler(pr, 1, 147, 80, 24, poly_fixed_147_80_24, 0, 0, 0, NULL);
++            break;
++        case 22050:     /* 22.05 kHz -> 44.1 kHz */
++            set_palm_resampler(pr, 1, 2, 1, 24, poly_fixed_2_1_24, 0, 0, 0, NULL);
++            break;
++        case 28100:     /* 16 kHz -> 44.1 kHz */
++            set_palm_resampler(pr, 2, 3, 2, 24, poly_fixed_3_1_24, 147, 80, 24, poly_fixed_147_80_24);
++            break;
++        case 32100:     /* 12 kHz -> 44.1 kHz */
++            set_palm_resampler(pr, 1, 147, 40, 24, poly_fixed_147_80_24, 0, 0, 0, NULL);
++            break;
++        case 33075:     /* 11.025 kHz -> 44.1 kHz */
++            set_palm_resampler(pr, 2, 2, 1, 24, poly_fixed_2_1_24, 2, 1, 24, poly_fixed_2_1_24);
++            break;
++        case 36100:     /* 8 kHz -> 44.1 kHz */
++            set_palm_resampler(pr, 2, 3, 2, 24, poly_fixed_3_1_24, 147, 40, 24, poly_fixed_147_80_24);
++            break;
++        default:
++            palm_free(r);
++            pa_log("sample rate not supported!");
++            return -1;
++            break;
++        }
++
++        for (j = 0; j < pr->stages; j++) {
++            pr->poly->states[j] = (int16_t **)pa_xmalloc(pr->channels*sizeof(int16_t *));
++            assert(pr->poly->states[j]);
++            pr->poly->phase[j]  = (int16_t *)pa_xmalloc(pr->channels*sizeof(int16_t));
++            assert(pr->poly->phase[j]);
++        }
++
++        for (i = 0; i < pr->channels; i++) {
++            for (j = 0; j < pr->stages; j++) {
++                /* pa_xmalloc0 (calloc) used to zero data, this prevents initial pops/clicks */
++                pr->poly->states[j][i] = (int16_t *)pa_xmalloc0(pr->poly->taps[j]*sizeof(int16_t));
++                assert(pr->poly->states[j][i]);
++                pr->poly->phase[j][i] = 0;
++            }
++        }
++    } else {
++        palm_free(r);
++        return -1;
++    }
++
++    pa_log_info("finished initializing palm resampler");
++
++    return 0;
++}
++#endif
++
+ /*** copy (noop) implementation ***/
+ 
+ static int copy_init(pa_resampler *r) {
+diff --git a/src/pulsecore/resampler.h b/src/pulsecore/resampler.h
+index 2bb21f964..dfc178382 100644
+--- a/src/pulsecore/resampler.h
++++ b/src/pulsecore/resampler.h
+@@ -28,6 +28,23 @@
+ #include <pulsecore/remap.h>
+ #include <pulsecore/filter/lfe-filter.h>
+ 
++#ifdef HAVE_PALM_RESAMPLER
++#include "palm/palm-resampler.h"
++#endif
++
++struct peaks_data { /* data specific to the peak finder pseudo resampler */
++    unsigned o_counter;
++    unsigned i_counter;
++
++    float max_f[PA_CHANNELS_MAX];
++    int16_t max_i[PA_CHANNELS_MAX];
++};
++
++struct trivial_data { /* data specific to the trivial resampler */
++    unsigned o_counter;
++    unsigned i_counter;
++};
++
+ typedef struct pa_resampler pa_resampler;
+ typedef struct pa_resampler_impl pa_resampler_impl;
+ 
+@@ -58,6 +75,9 @@ typedef enum pa_resample_method {
+     PA_RESAMPLER_AUTO, /* automatic select based on sample format */
+     PA_RESAMPLER_COPY,
+     PA_RESAMPLER_PEAKS,
++#ifdef HAVE_PALM_RESAMPLER
++    PA_RESAMPLER_PALM,
++#endif
+     PA_RESAMPLER_SOXR_MQ,
+     PA_RESAMPLER_SOXR_HQ,
+     PA_RESAMPLER_SOXR_VHQ,
+@@ -122,6 +142,11 @@ struct pa_resampler {
+     pa_lfe_filter_t *lfe_filter;
+ 
+     pa_resampler_impl impl;
++#ifdef HAVE_PALM_RESAMPLER
++    struct { /* data specific to palm */
++        palm_resampler *state;
++    }palm;
++#endif
+ };
+ 
+ pa_resampler* pa_resampler_new(
+diff --git a/src/pulsecore/resampler/peaks.c b/src/pulsecore/resampler/peaks.c
+index c9b808ed5..132f4c34b 100644
+--- a/src/pulsecore/resampler/peaks.c
++++ b/src/pulsecore/resampler/peaks.c
+@@ -25,7 +25,7 @@
+ #include <math.h>
+ 
+ #include <pulsecore/resampler.h>
+-
++#if 0
+ struct peaks_data { /* data specific to the peak finder pseudo resampler */
+     unsigned o_counter;
+     unsigned i_counter;
+@@ -33,7 +33,7 @@ struct peaks_data { /* data specific to the peak finder pseudo resampler */
+     float max_f[PA_CHANNELS_MAX];
+     int16_t max_i[PA_CHANNELS_MAX];
+ };
+-
++#endif
+ static unsigned peaks_resample(pa_resampler *r, const pa_memchunk *input, unsigned in_n_frames, pa_memchunk *output, unsigned *out_n_frames) {
+     unsigned c, o_index = 0;
+     unsigned i, i_end = 0;
+diff --git a/src/pulsecore/resampler/trivial.c b/src/pulsecore/resampler/trivial.c
+index 14e7ef37a..aa3752c38 100644
+--- a/src/pulsecore/resampler/trivial.c
++++ b/src/pulsecore/resampler/trivial.c
+@@ -24,12 +24,12 @@
+ #include <pulse/xmalloc.h>
+ 
+ #include <pulsecore/resampler.h>
+-
++#if 0
+ struct trivial_data { /* data specific to the trivial resampler */
+     unsigned o_counter;
+     unsigned i_counter;
+ };
+-
++#endif
+ static unsigned trivial_resample(pa_resampler *r, const pa_memchunk *input, unsigned in_n_frames, pa_memchunk *output, unsigned *out_n_frames) {
+     unsigned i_index, o_index;
+     void *src, *dst;
+diff --git a/src/pulsecore/sink-input.c b/src/pulsecore/sink-input.c
+index 4380087ca..cae0ac19d 100644
+--- a/src/pulsecore/sink-input.c
++++ b/src/pulsecore/sink-input.c
+@@ -2414,6 +2414,7 @@ bool pa_sink_input_safe_to_remove(pa_sink_input *i) {
+ }
+ 
+ /* Called from IO context */
++#ifdef PALM_UNMODIFIED_CODE
+ void pa_sink_input_request_rewind(
+         pa_sink_input *i,
+         size_t nbytes  /* in our sample spec */,
+@@ -2519,6 +2520,16 @@ void pa_sink_input_request_rewind(
+             pa_sink_request_rewind(i->sink, 0);
+     }
+ }
++#else
++void pa_sink_input_request_rewind(
++        pa_sink_input *i,
++        size_t nbytes  /* in our sample spec */,
++        bool rewrite,
++        bool flush,
++        bool dont_rewind_render) {
++    pa_log_debug("Do not do any rewind requests, seems to cause loss of audio samples");
++}
++#endif
+ 
+ /* Called from main context */
+ pa_memchunk* pa_sink_input_get_silence(pa_sink_input *i, pa_memchunk *ret) {
+diff --git a/src/pulsecore/sink.c b/src/pulsecore/sink.c
+index 0f0dc56fc..b582cb33b 100644
+--- a/src/pulsecore/sink.c
++++ b/src/pulsecore/sink.c
+@@ -2733,9 +2733,12 @@ int pa_sink_process_msg(pa_msgobject *o, int code, void *userdata, int64_t offse
+             }
+ 
+             pa_hashmap_remove_and_free(s->thread_info.inputs, PA_UINT32_TO_PTR(i->index));
+-            pa_sink_request_rewind(s, (size_t) -1);
+             pa_sink_invalidate_requested_latency(s, true);
+ 
++            /* Do not do rewind causing delay in removing input */
++#ifdef PALM_UNMODIFIED_CODE
++            pa_sink_request_rewind(s, (size_t) -1);
++#endif
+             /* In flat volume mode we need to update the volume as
+              * well */
+             return o->process_msg(o, PA_SINK_MESSAGE_SET_SHARED_VOLUME, NULL, 0, NULL);
+diff --git a/src/pulsecore/sink.h b/src/pulsecore/sink.h
+index 383edacb5..6eb9f0353 100644
+--- a/src/pulsecore/sink.h
++++ b/src/pulsecore/sink.h
+@@ -256,6 +256,12 @@ struct pa_sink {
+      * thread. */
+     int (*set_port)(pa_sink *s, pa_device_port *port); /* may be NULL */
+ 
++#ifdef HAVE_PALM_RESAMPLER
++    /* Called when requesting update to sample specifications. Called from IO
++     * thread context. */
++    void (*update_sample_spec)(pa_sink *s, pa_sample_spec *sample_spec); /* dito */
++#endif
++
+     /* Called to get the list of formats supported by the sink, sorted
+      * in descending order of preference. */
+     pa_idxset* (*get_formats)(pa_sink *s); /* may be NULL */
+diff --git a/src/pulsecore/source.h b/src/pulsecore/source.h
+index aa71ee829..9fe122322 100644
+--- a/src/pulsecore/source.h
++++ b/src/pulsecore/source.h
+@@ -13,7 +13,7 @@
+   or (at your option) any later version.
+ 
+   PulseAudio is distributed in the hope that it will be useful, but
+-  WITHOUT ANY WARRANTY; without even the implied warranty of
++HAVE_PALM_RESAMPLER  WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+   General Public License for more details.
+ 
+@@ -220,6 +220,12 @@ struct pa_source {
+      * thread. */
+     int (*set_port)(pa_source *s, pa_device_port *port); /*ditto */
+ 
++#ifdef HAVE_PALM_RESAMPLER
++    /* Called when requesting update to sample specifications. Called from IO
++     * thread context. */
++    void (*update_sample_spec)(pa_source *s, pa_sample_spec *sample_spec); /* dito */
++#endif
++
+     /* Called to get the list of formats supported by the source, sorted
+      * in descending order of preference. */
+     pa_idxset* (*get_formats)(pa_source *s); /* ditto */
+diff --git a/src/utils/pa-info b/src/utils/pa-info
+old mode 100755
+new mode 100644
+diff --git a/src/utils/padsp.in b/src/utils/padsp.in
+old mode 100755
+new mode 100644
