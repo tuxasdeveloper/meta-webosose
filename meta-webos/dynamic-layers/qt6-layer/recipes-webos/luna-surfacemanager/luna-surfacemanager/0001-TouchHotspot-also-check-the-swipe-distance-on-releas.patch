@@ -1,0 +1,64 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] TouchHotspot: also check the swipe distance on release
+
+With the QEMU USB tablet, position updates are not delivered to the
+MouseArea while the button is held: only press and release arrive. The
+hotspot fires only from position updates, so swiping up from the bottom
+edge never opened the home launcher.
+
+Also trigger on release when the distance passes the threshold, unless
+the gesture already fired during the press.
+
+Upstream-Status: Pending
+---
+--- a/base/qml/WebOSCompositorBase/views/base/TouchHotspot.qml
++++ b/base/qml/WebOSCompositorBase/views/base/TouchHotspot.qml
+@@ -37,14 +37,26 @@
+     property real vp
+     property real oldHp
+     property real oldVp
++    // Set once the gesture has fired during the current press
++    property bool fired: false
+ 
+     signal triggered
+ 
+     onPressed: (mouse) => {
+         root.active = true;
++        root.fired = false;
+     }
+ 
+     onReleased: (mouse) => {
++        // Position updates are not always delivered while the button is held
++        // (e.g. the QEMU USB tablet): check the distance at release as well.
++        if (root.active && !root.fired) {
++            var d = root.vertical ? mouse.y : mouse.x;
++            if ((root.reverse && d < -root.threshold) || (!root.reverse && d > root.threshold)) {
++                root.fired = true;
++                root.triggered();
++            }
++        }
+         root.active = false;
+         root.hp = !vertical && reverse ? width : 0;
+         root.vp = vertical && reverse ? height : 0;
+@@ -66,7 +78,10 @@
+         if (root.active && !root.vertical) {
+             if ((root.reverse && root.oldHp >= -root.threshold && root.hp < -root.threshold) ||
+                 (!root.reverse && root.oldHp <= root.threshold && root.hp > root.threshold))
++            {
++                root.fired = true;
+                 root.triggered();
++            }
+         }
+         root.oldHp = root.hp;
+     }
+@@ -75,7 +90,10 @@
+         if (root.active && root.vertical) {
+             if ((root.reverse && root.oldVp >= -root.threshold && root.vp < -root.threshold) ||
+                 (!root.reverse && root.oldVp <= root.threshold && root.vp > root.threshold))
++            {
++                root.fired = true;
+                 root.triggered();
++            }
+         }
+         root.oldVp = root.vp;
+     }
