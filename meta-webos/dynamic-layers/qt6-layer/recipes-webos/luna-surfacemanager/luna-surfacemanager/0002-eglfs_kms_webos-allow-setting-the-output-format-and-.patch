@@ -1,0 +1,49 @@
+From f57e6356ca4ee0c571ce8956eec50c082bc9f7fd Mon Sep 17 00:00:00 2001
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Date: Tue, 15 Dec 2026 14:32:39 +0530
+Subject: [PATCH] eglfs_kms_webos: allow setting the output format and mode
+
+Add two optional variables, typically set in product.env, that apply to
+every output in the generated EGLFS configuration:
+
+- WEBOS_COMPOSITOR_OUTPUT_FORMAT sets the framebuffer format. QEMU's
+  virtio-gpu, for example, cannot scan out ARGB framebuffers.
+- WEBOS_COMPOSITOR_MODE_FROM_GEOMETRY=1 uses the size of the output's
+  geometry as its mode, for displays whose preferred mode does not match
+  the configured geometry (QEMU's follows the window size).
+
+Both cover the configd displayConfig and the detected configuration.
+Nothing changes when they are not set.
+
+Upstream-Status: Pending
+---
+ base/startup/eglfs-integrations/eglfs_kms_webos.env | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/base/startup/eglfs-integrations/eglfs_kms_webos.env b/base/startup/eglfs-integrations/eglfs_kms_webos.env
+index 233f538..319abb8 100644
+--- a/base/startup/eglfs-integrations/eglfs_kms_webos.env
++++ b/base/startup/eglfs-integrations/eglfs_kms_webos.env
+@@ -153,6 +153,19 @@ QT_QPA_EGLFS_CONFIG="$XDG_RUNTIME_DIR/surface-manager.eglfs.json"
+ 
+ export QT_QPA_EGLFS_KMS_ATOMIC=1
+ 
++# Optional settings for every output, typically set in product.env:
++#   WEBOS_COMPOSITOR_OUTPUT_FORMAT: framebuffer format, e.g. "xrgb8888"
++#   WEBOS_COMPOSITOR_MODE_FROM_GEOMETRY: "1" to use the size of the output's
++#     geometry as its mode instead of the connector's preferred mode
++if [ -n "$WEBOS_COMPOSITOR_OUTPUT_FORMAT" ]; then
++    WEBOS_COMPOSITOR_DISPLAY_CONFIG=$(echo "$WEBOS_COMPOSITOR_DISPLAY_CONFIG" | \
++        sed 's/"geometry"/"format":"'"$WEBOS_COMPOSITOR_OUTPUT_FORMAT"'","geometry"/g')
++fi
++if [ "$WEBOS_COMPOSITOR_MODE_FROM_GEOMETRY" = "1" ]; then
++    WEBOS_COMPOSITOR_DISPLAY_CONFIG=$(echo "$WEBOS_COMPOSITOR_DISPLAY_CONFIG" | \
++        sed 's/"geometry":"\([0-9]*x[0-9]*\)/"mode":"\1","geometry":"\1/g')
++fi
++
+ pmlog info "QT_QPA_EGLFS_CONFIG: $QT_QPA_EGLFS_CONFIG"
+ pmlog info "WEBOS_COMPOSITOR_DISPLAYS: $WEBOS_COMPOSITOR_DISPLAYS"
+ pmlog info "WEBOS_COMPOSITOR_PRIMARY_SCREEN: $WEBOS_COMPOSITOR_PRIMARY_SCREEN"
+-- 
+2.53.0
+

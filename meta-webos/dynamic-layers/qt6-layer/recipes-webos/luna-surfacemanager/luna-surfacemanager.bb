@@ -12,7 +12,7 @@ LIC_FILES_CHKSUM = " \
 DEPENDS = "qtdeclarative wayland-native qtwayland qtwayland-native qt-features-webos pmloglib webos-wayland-extensions glib-2.0 qtwayland-webos"
 
 WEBOS_VERSION = "2.0.0-423_6f49cced1cd4aea27f14d136e1c8ce846beef62a"
-PR = "r69"
+PR = "r70"
 
 inherit webos_qmake6
 inherit webos_pkgconfig
@@ -23,7 +23,12 @@ inherit features_check
 ANY_OF_DISTRO_FEATURES = "vulkan opengl"
 
 SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
-SRC_URI += "file://0001-TouchHotspot-also-check-the-swipe-distance-on-releas.patch"
+SRC_URI += " \
+    file://0001-TouchHotspot-also-check-the-swipe-distance-on-releas.patch \
+    file://0002-eglfs_kms_webos-allow-setting-the-output-format-and-.patch \
+"
+# QEMU's virtio-gpu needs an XRGB framebuffer and a mode fixed to the geometry
+SRC_URI:append:qemuall = " file://product.env"
 
 
 inherit webos_systemd
@@ -68,18 +73,8 @@ do_install:append() {
     fi
 }
 
-# QEMU's virtio-gpu cannot scan out ARGB framebuffers: the compositor's frames
-# are rejected and the screen stays on the console. Ask for XRGB instead.
-# The preferred mode follows the size of the QEMU window, while the UI stays at
-# configured geometry and its bottom swipe area ends up above the screen edge:
-# use each output's geometry as its mode.
 do_install:append:qemuall() {
-    env=${D}${sysconfdir}/surface-manager.d/eglfs-integrations/eglfs_kms_webos.env
-    if [ -f $env ]; then
-        sed -i '/^echo \$WEBOS_COMPOSITOR_DISPLAY_CONFIG > \$QT_QPA_EGLFS_CONFIG$/c\
-echo $WEBOS_COMPOSITOR_DISPLAY_CONFIG | sed '"'"'s/"geometry":"\\([0-9]*x[0-9]*\\)/"mode":"\\1","format":"xrgb8888","geometry":"\\1/g'"'"' > $QT_QPA_EGLFS_CONFIG' $env
-        grep -q '"format":"xrgb8888"' $env || bbfatal "Could not set the XRGB format in $env"
-    fi
+    install -m 0644 ${UNPACKDIR}/product.env ${D}${sysconfdir}/surface-manager.d/product.env
 }
 
 TARGET_CXXFLAGS:append = " ${@bb.utils.contains('IMAGE_FEATURES', 'webos-test', '--coverage -fprofile-dir=/tmp/luna-surfacemanager-gcov -O0', '', d)}"
