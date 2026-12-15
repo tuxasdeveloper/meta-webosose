@@ -23,7 +23,7 @@ EXTRA_OECMAKE += "-DCMAKE_SKIP_RPATH=ON"
 
 PKGCONFIG_DIR = "${datadir}/pkgconfig"
 
-CXXFLAGS +=" \
+CXXFLAGS += " \
     -I${STAGING_INCDIR}/media-resource-calculator-clang \
     -I${STAGING_INCDIR}/cbe \
 "
