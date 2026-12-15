@@ -105,4 +105,6 @@ EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
 
 inherit webos_boost_no_system
 
-SRC_URI += "file://0001-Build-with-Boost-1.90.patch"
+SRC_URI += "file://0001-Build-with-Boost-1.90.patch \
+    file://0002-Build-with-xtensor-0.27.patch \
+"

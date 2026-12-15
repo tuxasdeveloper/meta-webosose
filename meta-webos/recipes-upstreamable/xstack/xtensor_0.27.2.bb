@@ -7,10 +7,10 @@ SECTION = "libs"
 LICENSE = "BSD-3-Clause"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=5c67ec4d3eb9c5b7eed4c37e69571b93"
 
-SRCREV = "9e8662ddad7fcd1a96969b96bf8955e59cf44978"
+SRCREV = "934d6d49ba64593169fbf350e8f54ca2786e6704"
 
 SRC_URI = " \
-    git://github.com/xtensor-stack/xtensor.git;branch=master;protocol=https \
+    git://github.com/xtensor-stack/xtensor.git;branch=0.27.x;protocol=https \
 "
 
 PR = "r0"
@@ -43,3 +43,9 @@ RDEPENDS:${PN}-dev = ""
 EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
 
 BBCLASSEXTEND = "native nativesdk"
+
+# Tag files for the xeus-cpp Jupyter kernel, not needed here
+do_install:append() {
+    rm -rf ${D}${prefix}/etc/xeus-cpp ${D}${datadir}/xeus-cpp
+    rmdir --ignore-fail-on-non-empty ${D}${prefix}/etc
+}

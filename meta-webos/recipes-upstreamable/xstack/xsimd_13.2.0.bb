@@ -7,7 +7,7 @@ SECTION = "libs"
 LICENSE = "BSD-3-Clause"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=fdd4d7dc8bdd9ae7181dd0bca68007a2"
 
-SRCREV = "31298c883bda0f3dfcf44170f45be242deb78f1a"
+SRCREV = "1f8dd9c8e162968d9b4ff0251c56d431b8777f36"
 
 SRC_URI = " \
     git://github.com/xtensor-stack/xsimd.git;branch=master;protocol=https \

@@ -1,0 +1,41 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] Build with xtensor 0.27
+
+xtensor 0.26 moved its headers into subdirectories (containers/, io/,
+views/). It also requires C++20, which the xtensor CMake target now
+requests through its compile features.
+
+Upstream-Status: Pending
+---
+diff --git a/third_party/CubicSpline/CubicSpline.cpp b/third_party/CubicSpline/CubicSpline.cpp
+index 2f6b21e..eac8984 100644
+--- a/third_party/CubicSpline/CubicSpline.cpp
++++ b/third_party/CubicSpline/CubicSpline.cpp
+@@ -5,10 +5,10 @@
+ */
+ 
+ #include <CubicSpline/CubicSpline.h>
+-#include <xtensor/xarray.hpp>
+-#include <xtensor/xio.hpp>
+-#include <xtensor/xview.hpp>
+-#include <xtensor/xindex_view.hpp>
++#include <xtensor/containers/xarray.hpp>
++#include <xtensor/io/xio.hpp>
++#include <xtensor/views/xview.hpp>
++#include <xtensor/views/xindex_view.hpp>
+ 
+ 
+ namespace aif {
+diff --git a/third_party/CubicSpline/CubicSpline.h b/third_party/CubicSpline/CubicSpline.h
+index 1f7e88a..b487dd8 100644
+--- a/third_party/CubicSpline/CubicSpline.h
++++ b/third_party/CubicSpline/CubicSpline.h
+@@ -7,7 +7,7 @@
+ #ifndef AIF_CUBIC_SPLINE_H
+ #define AIF_CUBIC_SPLINE_H
+ 
+-#include <xtensor/xarray.hpp>
++#include <xtensor/containers/xarray.hpp>
+ 
+ namespace aif {
+ 
