@@ -1,0 +1,23 @@
+From: pugalendhi ganesan <pugalendhi.ganesan@lge.com>
+Subject: [PATCH] Fix build error "required file 'ABOUT-NLS' not found"
+
+automake in GNU mode wants ABOUT-NLS, which the git tree does not have.
+Use foreign mode.
+
+Rebased onto libhangul 0.2.0.
+
+Upstream-Status: Pending
+---
+diff --git a/configure.ac b/configure.ac
+index e5c6e8a..35bd4a8 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -3,7 +3,7 @@
+ 
+ AC_PREREQ([2.71])
+ AC_INIT([libhangul],[0.2.0],[https://github.com/libhangul/libhangul])
+-AM_INIT_AUTOMAKE
++AM_INIT_AUTOMAKE([foreign])
+ AC_CONFIG_SRCDIR([hangul/hangul.h])
+ AC_CONFIG_HEADERS([config.h])
+ 
