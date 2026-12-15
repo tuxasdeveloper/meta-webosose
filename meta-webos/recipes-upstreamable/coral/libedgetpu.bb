@@ -78,4 +78,6 @@ CXXFLAGS += "--include=cstdint"
 # gold is not built by default any more, and abseil no longer has bad_optional_access
 do_configure:prepend() {
     sed -i -e '/-fuse-ld=gold/d' -e '/-labsl_bad_optional_access/d' ${S}/makefile_build/Makefile
+    # tensorflow-lite 2.22 moved c/common.cc to core/c/common.cc
+    sed -i 's:tensorflow/lite/c/common.cc:tensorflow/lite/core/c/common.cc:' ${S}/makefile_build/Makefile
 }

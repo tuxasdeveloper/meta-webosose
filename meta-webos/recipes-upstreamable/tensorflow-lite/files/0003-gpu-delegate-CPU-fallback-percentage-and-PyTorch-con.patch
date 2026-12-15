@@ -1,0 +1,224 @@
+From 28b70a66ab85fe918abc7c4b7514e25a081b88e7 Mon Sep 17 00:00:00 2001
+From: "yeseul.joo" <yeseul.joo@lge.com>
+Date: Tue, 15 Dec 2026 07:33:36 +0530
+Subject: [PATCH 3/7] gpu delegate: CPU fallback percentage and
+ PyTorch-converted model option
+
+Used by tflite-auto-delegation (webOS):
+
+- cpu_fallback_percentage (0-100) keeps that share of each delegated
+  partition on the CPU, for GPU load balancing.
+- is_pytorch_converted_model treats RESHAPE and CONCATENATION as
+  unsupported by the GPU delegate.
+
+Rebased onto 2.22 from the webOS 2.9 patches
+0003-auto-delegation-support-when-using-gpu.patch and
+0004-add-gpu-delegate-option-for-pytorch-converted-models.patch.
+
+Upstream-Status: Pending
+---
+ .../delegates/gpu/common/model_builder.cc     |  4 ++-
+ .../lite/delegates/gpu/common/model_builder.h |  3 +-
+ tensorflow/lite/delegates/gpu/delegate.cc     | 29 ++++++++++++++++---
+ .../lite/delegates/gpu/delegate_options.cc    |  2 ++
+ .../lite/delegates/gpu/delegate_options.h     |  9 ++++++
+ tensorflow/lite/delegates/utils.cc            |  9 ++++--
+ tensorflow/lite/delegates/utils.h             |  9 ++++++
+ 7 files changed, 57 insertions(+), 8 deletions(-)
+
+diff --git a/tensorflow/lite/delegates/gpu/common/model_builder.cc b/tensorflow/lite/delegates/gpu/common/model_builder.cc
+index 765e4622..1fbb14b1 100644
+--- a/tensorflow/lite/delegates/gpu/common/model_builder.cc
++++ b/tensorflow/lite/delegates/gpu/common/model_builder.cc
+@@ -3291,7 +3291,7 @@ std::unique_ptr<TFLiteOperationParser> NewOperationParser(
+ TfLiteIntArray* GetOpsToReplace(
+     TfLiteContext* context, bool allow_quant_ops, int max_delegated_partitions,
+     const absl::flat_hash_set<TfLiteBuiltinOperator>* excluded_ops,
+-    int start_node_index, int end_node_index) {
++    int start_node_index, int end_node_index, int cpu_fallback_percentage) {
+   delegates::IsNodeSupportedFn node_supported_fn =
+       [=](TfLiteContext* context, TfLiteNode* node,
+           TfLiteRegistration* registration,
+@@ -3353,6 +3353,8 @@ TfLiteIntArray* GetOpsToReplace(
+ 
+   delegates::FP16GraphPartitionHelper partition_helper(context,
+                                                        node_supported_fn);
++  if (cpu_fallback_percentage != 0)
++    partition_helper.SetCpuFallbackPercentage(cpu_fallback_percentage);
+   std::set<std::string> unsupported_nodes_info;
+ #ifndef TFLITE_DEBUG_DELEGATE
+   auto res = partition_helper.Partition(&unsupported_nodes_info);
+diff --git a/tensorflow/lite/delegates/gpu/common/model_builder.h b/tensorflow/lite/delegates/gpu/common/model_builder.h
+index e6522bcb..5f6ca729 100644
+--- a/tensorflow/lite/delegates/gpu/common/model_builder.h
++++ b/tensorflow/lite/delegates/gpu/common/model_builder.h
+@@ -45,7 +45,8 @@ TfLiteIntArray* GetOpsToReplace(
+     int max_delegated_partitions = 1,
+     const absl::flat_hash_set<TfLiteBuiltinOperator>* excluded_ops = nullptr,
+     int start_node_index = 0,
+-    int end_node_index = std::numeric_limits<int>::max());
++    int end_node_index = std::numeric_limits<int>::max(),
++    int cpu_fallback_percentage = 0);
+ 
+ // Extracts TFLite delegate execution plan from the input TFLite context and
+ // converts it into generic graph format.
+diff --git a/tensorflow/lite/delegates/gpu/delegate.cc b/tensorflow/lite/delegates/gpu/delegate.cc
+index e472ebb1..1607876d 100644
+--- a/tensorflow/lite/delegates/gpu/delegate.cc
++++ b/tensorflow/lite/delegates/gpu/delegate.cc
+@@ -20,6 +20,7 @@ limitations under the License.
+ 
+ #include "tensorflow/lite/delegates/gpu/delegate.h"
+ 
++#include <limits>
+ #include <algorithm>
+ #include <atomic>
+ #include <cstdint>
+@@ -238,6 +239,11 @@ class Delegate {
+     if (options_.max_delegated_partitions <= 0) {
+       options_.max_delegated_partitions = 1;
+     }
++    if (options_.cpu_fallback_percentage < 0) {
++      options_.cpu_fallback_percentage = 0;
++    } else if (options_.cpu_fallback_percentage > 100) {
++      options_.cpu_fallback_percentage = 100;
++    }
+     if (options_.experimental_flags &
+             TFLITE_GPU_EXPERIMENTAL_FLAGS_ENABLE_SERIALIZATION &&
+         options_.model_token && options_.serialization_dir) {
+@@ -262,6 +268,10 @@ class Delegate {
+   int MaxDelegatedPartitions() const {
+     return options_.max_delegated_partitions;
+   }
++  int CPUFallbackPercentage() const { return options_.cpu_fallback_percentage; }
++  bool IsPytorchConvertedModel() const {
++    return options_.is_pytorch_converted_model;
++  }
+   int num_delegate_kernels() const { return num_delegate_kernels_; }
+   TfLiteTelemetryGpuDelegateSettings* telemetry_settings() {
+     return telemetry_settings_.get();
+@@ -1538,16 +1548,27 @@ TfLiteStatus DelegatePrepare(TfLiteContext* context, TfLiteDelegate* delegate) {
+     excluded_ops.insert(kTfLiteBuiltinSplit);
+     excluded_ops.insert(kTfLiteBuiltinSplitV);
+   }
++  if (gpu_delegate->IsPytorchConvertedModel()) {
++    excluded_ops.insert(kTfLiteBuiltinReshape);
++    excluded_ops.insert(kTfLiteBuiltinConcatenation);
++  }
++  if (gpu_delegate->CPUFallbackPercentage() != 0) {
++    TFLITE_LOG_PROD(TFLITE_LOG_INFO,
++                    "GPU Load Balancing : %d percent CPU Fallback",
++                    gpu_delegate->CPUFallbackPercentage());
++  }
+ #ifndef TFLITE_DEBUG_DELEGATE
+-  TfLiteIntArray* ops_to_replace =
+-      GetOpsToReplace(context, gpu_delegate->IsQuantOpsAllowed(),
+-                      gpu_delegate->MaxDelegatedPartitions(), &excluded_ops);
++  TfLiteIntArray* ops_to_replace = GetOpsToReplace(
++      context, gpu_delegate->IsQuantOpsAllowed(),
++      gpu_delegate->MaxDelegatedPartitions(), &excluded_ops, 0,
++      std::numeric_limits<int>::max(), gpu_delegate->CPUFallbackPercentage());
+ #else
+   TfLiteIntArray* ops_to_replace =
+       GetOpsToReplace(context, gpu_delegate->IsQuantOpsAllowed(),
+                       gpu_delegate->MaxDelegatedPartitions(), &excluded_ops,
+                       gpu_delegate->options().first_delegate_node_index,
+-                      gpu_delegate->options().last_delegate_node_index);
++                      gpu_delegate->options().last_delegate_node_index,
++                      gpu_delegate->CPUFallbackPercentage());
+ #endif
+   const auto status = context->ReplaceNodeSubsetsWithDelegateKernels(
+       context, kRegistration, ops_to_replace, delegate);
+diff --git a/tensorflow/lite/delegates/gpu/delegate_options.cc b/tensorflow/lite/delegates/gpu/delegate_options.cc
+index e596045e..b5b643e9 100644
+--- a/tensorflow/lite/delegates/gpu/delegate_options.cc
++++ b/tensorflow/lite/delegates/gpu/delegate_options.cc
+@@ -30,6 +30,8 @@ TfLiteGpuDelegateOptionsV2 TfLiteGpuDelegateOptionsV2Default() {
+   options.max_delegated_partitions = 1;
+   options.model_token = nullptr;
+   options.serialization_dir = nullptr;
++  options.cpu_fallback_percentage = 0;
++  options.is_pytorch_converted_model = false;
+ #ifdef TFLITE_DEBUG_DELEGATE
+   options.first_delegate_node_index = 0;
+   options.last_delegate_node_index = std::numeric_limits<int>::max();
+diff --git a/tensorflow/lite/delegates/gpu/delegate_options.h b/tensorflow/lite/delegates/gpu/delegate_options.h
+index b52d45c8..439c20cb 100644
+--- a/tensorflow/lite/delegates/gpu/delegate_options.h
++++ b/tensorflow/lite/delegates/gpu/delegate_options.h
+@@ -148,6 +148,15 @@ typedef struct {
+   // accurate latency result. Default as 1, which is the original behavior.
+   int gpu_invoke_loop_times;
+ #endif
++
++  // A value between 0 and 100, that represents percentage of nodes that are
++  // forced to run on CPU despite it is supported in GPU.
++  // it's set to 0 in TfLiteGpuDelegateOptionsV2Default().
++  int32_t cpu_fallback_percentage;
++
++  // if this variable is set, RESHAPE node and CONCATENATION node are regarded
++  // as unsupported nodes.
++  bool is_pytorch_converted_model;
+ } TfLiteGpuDelegateOptionsV2;
+ 
+ // Populates TfLiteGpuDelegateOptionsV2 as follows:
+diff --git a/tensorflow/lite/delegates/utils.cc b/tensorflow/lite/delegates/utils.cc
+index f701c5c1..c8ed2e82 100644
+--- a/tensorflow/lite/delegates/utils.cc
++++ b/tensorflow/lite/delegates/utils.cc
+@@ -204,7 +204,8 @@ FP16GraphPartitionHelper::GetNodesOfFirstNLargestPartitionsImpl(
+   std::vector<int> ops_to_replace;
+ 
+   if (num_supported_nodes() + constant_dequant_nodes_.size() ==
+-      num_total_nodes()) {
++          num_total_nodes() &&
++      cpu_fallback_percentage() == 0) {
+     // Scenario 1: Full Delegation.
+     // We delegate all nodes in this case to avoid unnecessary partitions due to
+     // FP16 DEQUANT nodes. This is safe to do since no non-delegated op needs
+@@ -223,7 +224,11 @@ FP16GraphPartitionHelper::GetNodesOfFirstNLargestPartitionsImpl(
+     if (first_n_partitions.empty()) return ops_to_replace;
+     for (int i = 0; i < first_n_partitions.size(); ++i) {
+       auto nodes = first_n_partitions[i]->nodes_to_replace;
+-      ops_to_replace.insert(ops_to_replace.end(), nodes->data,
++      // Keep the first cpu_fallback_percentage % of each partition on CPU.
++      auto partition_size =
++          nodes->size - nodes->size * cpu_fallback_percentage() / 100;
++      ops_to_replace.insert(ops_to_replace.end(),
++                            nodes->data + nodes->size - partition_size,
+                             nodes->data + nodes->size);
+     }
+   }
+diff --git a/tensorflow/lite/delegates/utils.h b/tensorflow/lite/delegates/utils.h
+index bdf90edc..6bf822d3 100644
+--- a/tensorflow/lite/delegates/utils.h
++++ b/tensorflow/lite/delegates/utils.h
+@@ -149,9 +149,16 @@ class GraphPartitionHelper {
+     return GetNodesOfFirstNLargestPartitionsImpl(n, min_nodes_per_partition);
+   }
+ 
++  void SetCpuFallbackPercentage(int percentage) {
++    cpu_fallback_percentage_ = percentage;
++  }
++
+   int num_total_nodes() const { return num_total_nodes_; }
+   int num_supported_nodes() const { return num_supported_nodes_; }
+   int num_partitions() const { return partitions_.size(); }
++  int cpu_fallback_percentage() const { return cpu_fallback_percentage_; }
++
++  TfLiteIntArray* GetSupportedNodes() const { return supported_nodes_; }
+ 
+  protected:
+   virtual bool IsNodeSupported(TfLiteContext* context, TfLiteNode* node,
+@@ -201,6 +208,8 @@ class GraphPartitionHelper {
+ 
+   // Contains an array of supported node indices.
+   TfLiteIntArray* supported_nodes_ = nullptr;  // owns the memory
++
++  int cpu_fallback_percentage_ = 0;
+ };
+ 
+ // Specialized partitioner for graphs that possibly contain fp16 tensors.
+-- 
+2.53.0
+

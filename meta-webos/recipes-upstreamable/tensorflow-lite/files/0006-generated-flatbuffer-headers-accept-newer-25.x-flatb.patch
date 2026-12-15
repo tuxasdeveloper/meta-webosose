@@ -1,0 +1,145 @@
+From 20c55a965ece125b0f75e6e01785c1fc15ee06e2 Mon Sep 17 00:00:00 2001
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Date: Tue, 15 Dec 2026 07:43:12 +0530
+Subject: [PATCH 6/7] generated flatbuffer headers: accept newer 25.x
+ flatbuffers
+
+The checked-in headers were generated with flatc 25.9.23 and refuse any
+other flatbuffers version. Build against the system flatbuffers 25.x
+(same major version, newer minor) by relaxing the static_assert.
+
+Upstream-Status: Inappropriate [OE-specific: system flatbuffers]
+---
+ .../compiler/mlir/lite/schema/conversion_metadata_generated.h | 4 ++--
+ tensorflow/compiler/mlir/lite/schema/schema_generated.h       | 4 ++--
+ .../lite/acceleration/configuration/configuration_generated.h | 4 ++--
+ .../lite/delegates/gpu/cl/compiled_program_cache_generated.h  | 4 ++--
+ tensorflow/lite/delegates/gpu/cl/serialization_generated.h    | 4 ++--
+ tensorflow/lite/delegates/gpu/common/gpu_model_generated.h    | 4 ++--
+ .../gpu/common/task/tflite_serialization_base_generated.h     | 4 ++--
+ .../acceleration/configuration/configuration_generated.h      | 4 ++--
+ 8 files changed, 16 insertions(+), 16 deletions(-)
+
+diff --git a/tensorflow/compiler/mlir/lite/schema/conversion_metadata_generated.h b/tensorflow/compiler/mlir/lite/schema/conversion_metadata_generated.h
+index f78ce6a2..2c9069c7 100755
+--- a/tensorflow/compiler/mlir/lite/schema/conversion_metadata_generated.h
++++ b/tensorflow/compiler/mlir/lite/schema/conversion_metadata_generated.h
+@@ -23,8 +23,8 @@ limitations under the License.
+ // Ensure the included flatbuffers.h is the same version as when this file was
+ // generated, otherwise it may not be compatible.
+ static_assert(FLATBUFFERS_VERSION_MAJOR == 25 &&
+-              FLATBUFFERS_VERSION_MINOR == 9 &&
+-              FLATBUFFERS_VERSION_REVISION == 23,
++              FLATBUFFERS_VERSION_MINOR >= 9 &&
++              FLATBUFFERS_VERSION_REVISION >= 0,
+              "Non-compatible flatbuffers version included");
+ 
+ namespace tflite {
+diff --git a/tensorflow/compiler/mlir/lite/schema/schema_generated.h b/tensorflow/compiler/mlir/lite/schema/schema_generated.h
+index e5c3bd4f..9d4c30c4 100755
+--- a/tensorflow/compiler/mlir/lite/schema/schema_generated.h
++++ b/tensorflow/compiler/mlir/lite/schema/schema_generated.h
+@@ -23,8 +23,8 @@ limitations under the License.
+ // Ensure the included flatbuffers.h is the same version as when this file was
+ // generated, otherwise it may not be compatible.
+ static_assert(FLATBUFFERS_VERSION_MAJOR == 25 &&
+-              FLATBUFFERS_VERSION_MINOR == 9 &&
+-              FLATBUFFERS_VERSION_REVISION == 23,
++              FLATBUFFERS_VERSION_MINOR >= 9 &&
++              FLATBUFFERS_VERSION_REVISION >= 0,
+              "Non-compatible flatbuffers version included");
+ 
+ namespace tflite {
+diff --git a/tensorflow/lite/acceleration/configuration/configuration_generated.h b/tensorflow/lite/acceleration/configuration/configuration_generated.h
+index 645d1e11..eecebec4 100644
+--- a/tensorflow/lite/acceleration/configuration/configuration_generated.h
++++ b/tensorflow/lite/acceleration/configuration/configuration_generated.h
+@@ -23,8 +23,8 @@ limitations under the License.
+ // Ensure the included flatbuffers.h is the same version as when this file was
+ // generated, otherwise it may not be compatible.
+ static_assert(FLATBUFFERS_VERSION_MAJOR == 25 &&
+-              FLATBUFFERS_VERSION_MINOR == 9 &&
+-              FLATBUFFERS_VERSION_REVISION == 23,
++              FLATBUFFERS_VERSION_MINOR >= 9 &&
++              FLATBUFFERS_VERSION_REVISION >= 0,
+              "Non-compatible flatbuffers version included");
+ 
+ namespace tflite {
+diff --git a/tensorflow/lite/delegates/gpu/cl/compiled_program_cache_generated.h b/tensorflow/lite/delegates/gpu/cl/compiled_program_cache_generated.h
+index 2151d996..b00a6770 100755
+--- a/tensorflow/lite/delegates/gpu/cl/compiled_program_cache_generated.h
++++ b/tensorflow/lite/delegates/gpu/cl/compiled_program_cache_generated.h
+@@ -23,8 +23,8 @@ limitations under the License.
+ // Ensure the included flatbuffers.h is the same version as when this file was
+ // generated, otherwise it may not be compatible.
+ static_assert(FLATBUFFERS_VERSION_MAJOR == 25 &&
+-              FLATBUFFERS_VERSION_MINOR == 9 &&
+-              FLATBUFFERS_VERSION_REVISION == 23,
++              FLATBUFFERS_VERSION_MINOR >= 9 &&
++              FLATBUFFERS_VERSION_REVISION >= 0,
+              "Non-compatible flatbuffers version included");
+ 
+ namespace tflite {
+diff --git a/tensorflow/lite/delegates/gpu/cl/serialization_generated.h b/tensorflow/lite/delegates/gpu/cl/serialization_generated.h
+index 07ebfdfd..d8851be3 100755
+--- a/tensorflow/lite/delegates/gpu/cl/serialization_generated.h
++++ b/tensorflow/lite/delegates/gpu/cl/serialization_generated.h
+@@ -23,8 +23,8 @@ limitations under the License.
+ // Ensure the included flatbuffers.h is the same version as when this file was
+ // generated, otherwise it may not be compatible.
+ static_assert(FLATBUFFERS_VERSION_MAJOR == 25 &&
+-              FLATBUFFERS_VERSION_MINOR == 9 &&
+-              FLATBUFFERS_VERSION_REVISION == 23,
++              FLATBUFFERS_VERSION_MINOR >= 9 &&
++              FLATBUFFERS_VERSION_REVISION >= 0,
+              "Non-compatible flatbuffers version included");
+ 
+ #include "gpu_model_generated.h"
+diff --git a/tensorflow/lite/delegates/gpu/common/gpu_model_generated.h b/tensorflow/lite/delegates/gpu/common/gpu_model_generated.h
+index 6602b2d7..fea35475 100755
+--- a/tensorflow/lite/delegates/gpu/common/gpu_model_generated.h
++++ b/tensorflow/lite/delegates/gpu/common/gpu_model_generated.h
+@@ -22,8 +22,8 @@ limitations under the License.
+ // Ensure the included flatbuffers.h is the same version as when this file was
+ // generated, otherwise it may not be compatible.
+ static_assert(FLATBUFFERS_VERSION_MAJOR == 25 &&
+-              FLATBUFFERS_VERSION_MINOR == 9 &&
+-              FLATBUFFERS_VERSION_REVISION == 23,
++              FLATBUFFERS_VERSION_MINOR >= 9 &&
++              FLATBUFFERS_VERSION_REVISION >= 0,
+              "Non-compatible flatbuffers version included");
+ 
+ #include "tflite_serialization_base_generated.h"
+diff --git a/tensorflow/lite/delegates/gpu/common/task/tflite_serialization_base_generated.h b/tensorflow/lite/delegates/gpu/common/task/tflite_serialization_base_generated.h
+index d3d49ade..bcefaf93 100755
+--- a/tensorflow/lite/delegates/gpu/common/task/tflite_serialization_base_generated.h
++++ b/tensorflow/lite/delegates/gpu/common/task/tflite_serialization_base_generated.h
+@@ -23,8 +23,8 @@ limitations under the License.
+ // Ensure the included flatbuffers.h is the same version as when this file was
+ // generated, otherwise it may not be compatible.
+ static_assert(FLATBUFFERS_VERSION_MAJOR == 25 &&
+-              FLATBUFFERS_VERSION_MINOR == 9 &&
+-              FLATBUFFERS_VERSION_REVISION == 23,
++              FLATBUFFERS_VERSION_MINOR >= 9 &&
++              FLATBUFFERS_VERSION_REVISION >= 0,
+              "Non-compatible flatbuffers version included");
+ 
+ namespace tflite {
+diff --git a/tensorflow/lite/experimental/acceleration/configuration/configuration_generated.h b/tensorflow/lite/experimental/acceleration/configuration/configuration_generated.h
+index 5878ed26..3f78885c 100644
+--- a/tensorflow/lite/experimental/acceleration/configuration/configuration_generated.h
++++ b/tensorflow/lite/experimental/acceleration/configuration/configuration_generated.h
+@@ -23,8 +23,8 @@ limitations under the License.
+ // Ensure the included flatbuffers.h is the same version as when this file was
+ // generated, otherwise it may not be compatible.
+ static_assert(FLATBUFFERS_VERSION_MAJOR == 25 &&
+-              FLATBUFFERS_VERSION_MINOR == 9 &&
+-              FLATBUFFERS_VERSION_REVISION == 23,
++              FLATBUFFERS_VERSION_MINOR >= 9 &&
++              FLATBUFFERS_VERSION_REVISION >= 0,
+              "Non-compatible flatbuffers version included");
+ 
+ namespace tflite {
+-- 
+2.53.0
+

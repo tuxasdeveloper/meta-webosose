@@ -1,0 +1,31 @@
+From 6551986b383a206fe0e6877112bfae151f2e7921 Mon Sep 17 00:00:00 2001
+From: "kijoong.lee" <kijoong.lee@lge.com>
+Date: Tue, 15 Dec 2026 07:32:53 +0530
+Subject: [PATCH 1/7] enable nnapi delegate
+
+webOS provides an NNAPI runtime (webos-nnruntime), so do not force NNAPI
+off on non-Android systems.
+
+Upstream-Status: Inappropriate [webOS specific]
+---
+ tensorflow/lite/CMakeLists.txt | 4 +---
+ 1 file changed, 1 insertion(+), 3 deletions(-)
+
+diff --git a/tensorflow/lite/CMakeLists.txt b/tensorflow/lite/CMakeLists.txt
+index 27e25e83..59811424 100644
+--- a/tensorflow/lite/CMakeLists.txt
++++ b/tensorflow/lite/CMakeLists.txt
+@@ -124,9 +124,7 @@ if("${CMAKE_SYSTEM_NAME}" STREQUAL "Android")
+   set(_TFLITE_ENABLE_RUY ON)
+ endif()
+ set(_TFLITE_ENABLE_NNAPI "${TFLITE_ENABLE_NNAPI}")
+-if(NOT "${CMAKE_SYSTEM_NAME}" STREQUAL "Android")
+-  set(_TFLITE_ENABLE_NNAPI OFF)
+-endif()
++# webOS provides an NNAPI runtime (webos-nnruntime), so allow NNAPI on Linux
+ set(_TFLITE_ENABLE_MMAP "${TFLITE_ENABLE_MMAP}")
+ # Note: file-backed mmap (mmap_allocation.cc) is now supported on Windows via
+ # CreateFileMapping/MapViewOfFile, so it is no longer force-disabled here.
+-- 
+2.53.0
+

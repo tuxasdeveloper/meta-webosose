@@ -1,0 +1,250 @@
+From 008e6eff284f0ca303b91e6bd0511d0c15a1e5b0 Mon Sep 17 00:00:00 2001
+From: "yeseul.joo" <yeseul.joo@lge.com>
+Date: Tue, 15 Dec 2026 07:37:04 +0530
+Subject: [PATCH 5/7] lite: allow building the GPU delegate with only the
+ OpenGL ES backend
+
+Port of the webOS patch for TensorFlow 2.9 (0005-enable-build-with-only-opengl-in-rp4)
+to 2.22: TFLITE_ENABLE_GPU_GL_ONLY builds the gl/ backend instead of cl/,
+defines GPU_DELEGATE_ONLY_GL and links EGL and GLESv2. The GL flatbuffer
+headers are generated at build time by flatc instead of being shipped.
+
+Upstream-Status: Pending
+---
+ tensorflow/lite/CMakeLists.txt            | 49 ++++++++++++++++++++---
+ tensorflow/lite/delegates/gpu/api.h       |  6 +++
+ tensorflow/lite/delegates/gpu/delegate.cc | 21 ++++++++++
+ tensorflow/lite/tools/evaluation/utils.h  |  2 +-
+ 4 files changed, 72 insertions(+), 6 deletions(-)
+
+diff --git a/tensorflow/lite/CMakeLists.txt b/tensorflow/lite/CMakeLists.txt
+index 59811424..e286fee1 100644
+--- a/tensorflow/lite/CMakeLists.txt
++++ b/tensorflow/lite/CMakeLists.txt
+@@ -87,6 +87,7 @@ cmake_dependent_option(TFLITE_ENABLE_NNAPI_VERBOSE_VALIDATION "Enable NNAPI verb
+                        "TFLITE_ENABLE_NNAPI" ON)
+ option(TFLITE_ENABLE_MMAP "Enable MMAP (unsupported on Windows)" ON)
+ option(TFLITE_ENABLE_GPU "Enable GPU" OFF)
++option(TFLITE_ENABLE_GPU_GL_ONLY "Build the GPU delegate with only the OpenGL ES backend" OFF)
+ option(TFLITE_ENABLE_METAL "Enable Metal delegate (iOS only)" OFF)
+ option(TFLITE_ENABLE_XNNPACK "Enable XNNPACK backend" ON)
+ option(TFLITE_ENABLE_EXTERNAL_DELEGATE "Enable External Delegate backend" ON)
+@@ -325,7 +326,9 @@ populate_tflite_source_vars("core/tools" TFLITE_CORE_TOOLS_SRCS)
+ populate_tflite_source_vars("c" TFLITE_C_SRCS)
+ populate_tflite_source_vars("delegates" TFLITE_DELEGATES_SRCS)
+ if(TFLITE_ENABLE_GPU)
+-  find_package(opencl_headers REQUIRED)
++  if(NOT TFLITE_ENABLE_GPU_GL_ONLY)
++    find_package(opencl_headers REQUIRED)
++  endif()
+   find_package(vulkan_headers REQUIRED)
+   find_package(fp16_headers REQUIRED)
+   # Android NDK already has OpenGL, EGL headers.
+@@ -394,9 +397,6 @@ if(TFLITE_ENABLE_GPU)
+     ${TFLITE_SOURCE_DIR}/delegates/gpu/delegate_options.h
+     ${TFLITE_SOURCE_DIR}/delegates/gpu/tflite_profile.cc
+     ${TFLITE_SOURCE_DIR}/experimental/acceleration/compatibility/android_info.cc
+-    ${TFLITE_DELEGATES_GPU_CL_SRCS}
+-    ${TFLITE_DELEGATES_GPU_CL_DEFAULT_SRCS}
+-    ${TFLITE_DELEGATES_GPU_CL_KERNELS_SRCS}
+     ${TFLITE_DELEGATES_GPU_COMMON_DEFAULT_SRCS}
+     ${TFLITE_DELEGATES_GPU_COMMON_MEMORY_MANAGEMENT_SRCS}
+     ${TFLITE_DELEGATES_GPU_COMMON_SELECTORS_SRCS}
+@@ -465,7 +465,46 @@ if(TFLITE_ENABLE_GPU)
+     )
+     add_dependencies(metal_delegate inference_context_cc_fbs)
+ endif()
+-  list(APPEND TFLITE_TARGET_PUBLIC_OPTIONS "-DCL_DELEGATE_NO_GL" "-DEGL_NO_X11")
++  if(TFLITE_ENABLE_GPU_GL_ONLY)
++    foreach(_gl_dir "" "/compiler" "/converters" "/kernels" "/runtime" "/workgroups")
++      populate_tflite_source_vars("delegates/gpu/gl${_gl_dir}"
++        TFLITE_DELEGATES_GPU_GL_SRCS
++        FILTER "(_test|_test_util|/api|/android_sync)\\.(cc|h)$"
++      )
++    endforeach()
++    # Generate the GL flatbuffer headers with the flatc in use.
++    set(GL_GENERATED_DIR ${PROJECT_BINARY_DIR}/tensorflow/lite/delegates/gpu/gl)
++    set(GL_GENERATED_HDRS "")
++    foreach(_fbs common workgroups metadata compiled_model)
++      set(_flatc_args "")
++      if(_fbs STREQUAL "compiled_model")
++        set(_flatc_args "--scoped-enums")
++      endif()
++      add_custom_command(
++        OUTPUT ${GL_GENERATED_DIR}/${_fbs}_generated.h
++        COMMAND ${CMAKE_COMMAND} -E make_directory ${GL_GENERATED_DIR}
++        COMMAND "${FLATBUFFERS_FLATC_EXECUTABLE}" -c ${_flatc_args}
++          -I ${TFLITE_SOURCE_DIR}/delegates/gpu/gl
++          -o ${GL_GENERATED_DIR}
++          ${TFLITE_SOURCE_DIR}/delegates/gpu/gl/${_fbs}.fbs
++        DEPENDS ${FLATC_TARGET} ${TFLITE_SOURCE_DIR}/delegates/gpu/gl/${_fbs}.fbs
++      )
++      list(APPEND GL_GENERATED_HDRS ${GL_GENERATED_DIR}/${_fbs}_generated.h)
++    endforeach()
++    list(APPEND TFLITE_DELEGATES_GPU_SRCS
++      ${TFLITE_DELEGATES_GPU_GL_SRCS}
++      ${GL_GENERATED_HDRS}
++    )
++    list(APPEND TFLITE_TARGET_PUBLIC_OPTIONS "-DGPU_DELEGATE_ONLY_GL" "-DEGL_NO_X11")
++    list(APPEND TFLITE_TARGET_DEPENDENCIES EGL GLESv2)
++  else()
++    list(APPEND TFLITE_DELEGATES_GPU_SRCS
++      ${TFLITE_DELEGATES_GPU_CL_SRCS}
++      ${TFLITE_DELEGATES_GPU_CL_DEFAULT_SRCS}
++      ${TFLITE_DELEGATES_GPU_CL_KERNELS_SRCS}
++    )
++    list(APPEND TFLITE_TARGET_PUBLIC_OPTIONS "-DCL_DELEGATE_NO_GL" "-DEGL_NO_X11")
++  endif()
+   list(APPEND TFLITE_TARGET_DEPENDENCIES
+     absl::any
+     absl::flat_hash_map
+diff --git a/tensorflow/lite/delegates/gpu/api.h b/tensorflow/lite/delegates/gpu/api.h
+index a1698cd1..ba58df12 100644
+--- a/tensorflow/lite/delegates/gpu/api.h
++++ b/tensorflow/lite/delegates/gpu/api.h
+@@ -40,7 +40,13 @@ limitations under the License.
+ 
+ #include "absl/types/span.h"
+ #include "absl/types/variant.h"
++#ifndef GPU_DELEGATE_ONLY_GL
+ #include <CL/cl.h>
++#else
++// The OpenCL backend is not built: only the opaque OpenCL buffer handle used
++// by OpenClBuffer and OpenClTexture is needed (same typedef as CL/cl.h).
++typedef struct _cl_mem* cl_mem;
++#endif
+ #include "tensorflow/lite/delegates/gpu/common/data_type.h"
+ #include "tensorflow/lite/delegates/gpu/common/status.h"
+ #include "tensorflow/lite/delegates/gpu/common/util.h"
+diff --git a/tensorflow/lite/delegates/gpu/delegate.cc b/tensorflow/lite/delegates/gpu/delegate.cc
+index 1607876d..6f47d647 100644
+--- a/tensorflow/lite/delegates/gpu/delegate.cc
++++ b/tensorflow/lite/delegates/gpu/delegate.cc
+@@ -38,8 +38,10 @@ limitations under the License.
+ #include "tensorflow/lite/builtin_ops.h"
+ #include "tensorflow/lite/core/c/common.h"
+ #include "tensorflow/lite/delegates/gpu/api.h"
++#ifndef GPU_DELEGATE_ONLY_GL
+ #include "tensorflow/lite/delegates/gpu/cl/api.h"
+ #include "tensorflow/lite/delegates/gpu/cl/util.h"
++#endif  // GPU_DELEGATE_ONLY_GL
+ #include "tensorflow/lite/delegates/gpu/common/data_type.h"
+ #include "tensorflow/lite/delegates/gpu/common/model.h"
+ #include "tensorflow/lite/delegates/gpu/common/model_builder.h"
+@@ -332,16 +334,19 @@ class DelegateKernelCore {
+                                std::vector<uint32_t>* input_refs,
+                                std::vector<uint32_t>* output_refs);
+ 
++#ifndef GPU_DELEGATE_ONLY_GL
+   absl::Status InitializeOpenClApi(GraphFloat32* graph,
+                                    std::unique_ptr<InferenceBuilder>* builder,
+                                    bool* graph_is_destroyed,
+                                    TfLiteContext* context,
+                                    const TfLiteDelegateParams* delegate_params,
+                                    Serialization* serialization);
++#endif  // GPU_DELEGATE_ONLY_GL
+ 
+   absl::Status InitializeOpenGlApi(GraphFloat32* graph,
+                                    std::unique_ptr<InferenceBuilder>* builder);
+ 
++#ifndef GPU_DELEGATE_ONLY_GL
+   absl::Status MaybeInitializeSerializedOpenCL(
+       TfLiteContext* context, const TfLiteDelegateParams* delegate_params,
+       std::unique_ptr<InferenceBuilder>* builder, cl::InferenceOptions* options,
+@@ -353,11 +358,14 @@ class DelegateKernelCore {
+       TfLiteContext* context, const TfLiteDelegateParams* delegate_params,
+       cl::InferenceOptions* options, Serialization* serialization,
+       const std::vector<uint8_t>& serialized_model);
++#endif  // GPU_DELEGATE_ONLY_GL
+ 
+   // The Delegate instance that's shared across all DelegateKernel instances.
+   Delegate* const delegate_;  // doesn't own the memory.
+ 
++#ifndef GPU_DELEGATE_ONLY_GL
+   std::unique_ptr<cl::InferenceEnvironment> cl_environment_;
++#endif  // GPU_DELEGATE_ONLY_GL
+ #ifndef CL_DELEGATE_NO_GL
+   std::unique_ptr<gl::InferenceEnvironment> gl_environment_;
+ #endif
+@@ -462,6 +470,12 @@ absl::Status DelegateKernelCore::Setup(
+   bool graph_is_destroyed;
+   bool backend_opencl = false;
+   const int experimental_flags = delegate_->options().experimental_flags;
++#ifdef GPU_DELEGATE_ONLY_GL
++  // Only the OpenGL ES backend is built.
++  (void)experimental_flags;
++  (void)graph_is_destroyed;
++  RETURN_IF_ERROR(InitializeOpenGlApi(&graph, &builder));
++#else
+   if (experimental_flags & TFLITE_GPU_EXPERIMENTAL_FLAGS_CL_ONLY) {
+     RETURN_IF_ERROR(InitializeOpenClApi(&graph, &builder, &graph_is_destroyed,
+                                         context, delegate_params,
+@@ -490,6 +504,7 @@ absl::Status DelegateKernelCore::Setup(
+       backend_opencl = true;
+     }
+   }
++#endif  // GPU_DELEGATE_ONLY_GL
+ 
+   telemetry_settings_->backend =
+       backend_opencl ? TfLiteTelemetryGpuDelegateSettings::OPENCL
+@@ -522,6 +537,7 @@ absl::Status DelegateKernelCore::Setup(
+   return builder->Build(&runner_);
+ }
+ 
++#ifndef GPU_DELEGATE_ONLY_GL
+ absl::Status DelegateKernelCore::InitializeOpenClApi(
+     GraphFloat32* graph, std::unique_ptr<InferenceBuilder>* builder,
+     bool* graph_is_destroyed, TfLiteContext* context,
+@@ -587,6 +603,7 @@ absl::Status DelegateKernelCore::InitializeOpenClApi(
+                        "Initialized OpenCL-based API.");
+   return absl::OkStatus();
+ }
++#endif  // GPU_DELEGATE_ONLY_GL
+ 
+ // Returns Ok only if serialized data is successfully found.
+ absl::Status DelegateKernelCore::InitializeOpenGlApi(
+@@ -627,6 +644,7 @@ absl::Status DelegateKernelCore::InitializeOpenGlApi(
+ }
+ 
+ // Returns Ok only if serialized data is successfully found.
++#ifndef GPU_DELEGATE_ONLY_GL
+ absl::Status DelegateKernelCore::MaybeInitializeSerializedOpenCL(
+     TfLiteContext* context, const TfLiteDelegateParams* delegate_params,
+     std::unique_ptr<InferenceBuilder>* builder, cl::InferenceOptions* options,
+@@ -679,6 +697,7 @@ absl::Status DelegateKernelCore::SaveSerializedOpenCL(
+   }
+   return absl::OkStatus();
+ }
++#endif  // GPU_DELEGATE_ONLY_GL
+ 
+ // Represent the execution of a subset of nodes on GPU.
+ class DelegateKernel {
+@@ -1544,10 +1563,12 @@ TfLiteStatus DelegatePrepare(TfLiteContext* context, TfLiteDelegate* delegate) {
+ #endif
+ 
+   absl::flat_hash_set<TfLiteBuiltinOperator> excluded_ops;
++#ifndef GPU_DELEGATE_ONLY_GL
+   if (!cl::OpenCLSupported()) {
+     excluded_ops.insert(kTfLiteBuiltinSplit);
+     excluded_ops.insert(kTfLiteBuiltinSplitV);
+   }
++#endif  // GPU_DELEGATE_ONLY_GL
+   if (gpu_delegate->IsPytorchConvertedModel()) {
+     excluded_ops.insert(kTfLiteBuiltinReshape);
+     excluded_ops.insert(kTfLiteBuiltinConcatenation);
+diff --git a/tensorflow/lite/tools/evaluation/utils.h b/tensorflow/lite/tools/evaluation/utils.h
+index 638d9e7e..6c848837 100644
+--- a/tensorflow/lite/tools/evaluation/utils.h
++++ b/tensorflow/lite/tools/evaluation/utils.h
+@@ -26,7 +26,7 @@ limitations under the License.
+ #if defined(__ANDROID__)
+ #define TFLITE_SUPPORTS_NNAPI_DELEGATE 1
+ #define TFLITE_SUPPORTS_GPU_DELEGATE 1
+-#elif defined(CL_DELEGATE_NO_GL)
++#elif defined(CL_DELEGATE_NO_GL) || defined(GPU_DELEGATE_ONLY_GL)
+ #define TFLITE_SUPPORTS_GPU_DELEGATE 1
+ #endif  // defined(__ANDROID__)
+ #endif  // TFLITE_WITH_STABLE_ABI
+-- 
+2.53.0
+

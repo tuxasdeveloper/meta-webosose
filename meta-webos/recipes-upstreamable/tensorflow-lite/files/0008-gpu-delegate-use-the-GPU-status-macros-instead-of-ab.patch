@@ -1,0 +1,130 @@
+From 39cbec50b701af7625ad49939c734cd4d21031ec Mon Sep 17 00:00:00 2001
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Date: Tue, 15 Dec 2026 08:31:23 +0530
+Subject: [PATCH 8/8] gpu delegate: use the GPU status macros instead of
+ absl/status/status_macros.h
+
+absl/status/status_macros.h only exists in abseil-cpp 20260526 and
+newer. These files only use RETURN_IF_ERROR, which
+tensorflow/lite/delegates/gpu/common/status.h already provides, so
+they build with older system abseil-cpp too.
+
+Upstream-Status: Pending
+---
+ tensorflow/lite/delegates/gpu/common/gpu_model.cc               | 2 +-
+ tensorflow/lite/delegates/gpu/common/gpu_model_test_util.cc     | 2 +-
+ tensorflow/lite/delegates/gpu/common/task/gpu_operation.cc      | 2 +-
+ tensorflow/lite/delegates/gpu/common/task/serialization_base.cc | 2 +-
+ tensorflow/lite/delegates/gpu/common/task/tensor_desc.cc        | 2 +-
+ tensorflow/lite/delegates/gpu/common/task/testing_util.cc       | 2 +-
+ .../lite/delegates/gpu/common/tasks/special/conv_pointwise.cc   | 2 +-
+ tensorflow/lite/delegates/gpu/gl/request_gpu_info.cc            | 2 +-
+ 8 files changed, 8 insertions(+), 8 deletions(-)
+
+diff --git a/tensorflow/lite/delegates/gpu/common/gpu_model.cc b/tensorflow/lite/delegates/gpu/common/gpu_model.cc
+index c6b39ba6..5090bf0c 100644
+--- a/tensorflow/lite/delegates/gpu/common/gpu_model.cc
++++ b/tensorflow/lite/delegates/gpu/common/gpu_model.cc
+@@ -28,7 +28,7 @@ limitations under the License.
+ #include "absl/container/flat_hash_map.h"
+ #include "absl/container/flat_hash_set.h"
+ #include "absl/status/status.h"
+-#include "absl/status/status_macros.h"
++#include "tensorflow/lite/delegates/gpu/common/status.h"
+ #include "tensorflow/lite/delegates/gpu/common/operations.h"
+ #include "tensorflow/lite/delegates/gpu/common/selectors/operation_selector.h"
+ #include "tensorflow/lite/delegates/gpu/common/selectors/special_selector.h"
+diff --git a/tensorflow/lite/delegates/gpu/common/gpu_model_test_util.cc b/tensorflow/lite/delegates/gpu/common/gpu_model_test_util.cc
+index 008065b7..738f2ade 100644
+--- a/tensorflow/lite/delegates/gpu/common/gpu_model_test_util.cc
++++ b/tensorflow/lite/delegates/gpu/common/gpu_model_test_util.cc
+@@ -21,7 +21,7 @@ limitations under the License.
+ #include <vector>
+ 
+ #include "absl/status/status.h"
+-#include "absl/status/status_macros.h"
++#include "tensorflow/lite/delegates/gpu/common/status.h"
+ #include "tensorflow/lite/delegates/gpu/common/gpu_model.h"
+ #include "tensorflow/lite/delegates/gpu/common/operations.h"
+ #include "tensorflow/lite/delegates/gpu/common/tasks/cast.h"
+diff --git a/tensorflow/lite/delegates/gpu/common/task/gpu_operation.cc b/tensorflow/lite/delegates/gpu/common/task/gpu_operation.cc
+index 05002f27..ee6e3489 100644
+--- a/tensorflow/lite/delegates/gpu/common/task/gpu_operation.cc
++++ b/tensorflow/lite/delegates/gpu/common/task/gpu_operation.cc
+@@ -25,7 +25,7 @@ limitations under the License.
+ #include <vector>
+ 
+ #include "absl/status/status.h"
+-#include "absl/status/status_macros.h"
++#include "tensorflow/lite/delegates/gpu/common/status.h"
+ #include "absl/strings/ascii.h"
+ #include "absl/strings/match.h"
+ #include "absl/strings/str_cat.h"
+diff --git a/tensorflow/lite/delegates/gpu/common/task/serialization_base.cc b/tensorflow/lite/delegates/gpu/common/task/serialization_base.cc
+index 5266337c..832a7e61 100644
+--- a/tensorflow/lite/delegates/gpu/common/task/serialization_base.cc
++++ b/tensorflow/lite/delegates/gpu/common/task/serialization_base.cc
+@@ -22,7 +22,7 @@ limitations under the License.
+ #include <vector>
+ 
+ #include "absl/status/status.h"
+-#include "absl/status/status_macros.h"
++#include "tensorflow/lite/delegates/gpu/common/status.h"
+ #include "tensorflow/lite/delegates/gpu/common/precision.h"
+ #include "tensorflow/lite/delegates/gpu/common/task/arguments.h"
+ #include "tensorflow/lite/delegates/gpu/common/task/buffer_desc.h"
+diff --git a/tensorflow/lite/delegates/gpu/common/task/tensor_desc.cc b/tensorflow/lite/delegates/gpu/common/task/tensor_desc.cc
+index 75b0b823..48296561 100644
+--- a/tensorflow/lite/delegates/gpu/common/task/tensor_desc.cc
++++ b/tensorflow/lite/delegates/gpu/common/task/tensor_desc.cc
+@@ -23,7 +23,7 @@ limitations under the License.
+ #include <vector>
+ 
+ #include "absl/status/status.h"
+-#include "absl/status/status_macros.h"
++#include "tensorflow/lite/delegates/gpu/common/status.h"
+ #include "absl/strings/str_cat.h"
+ #include "absl/strings/string_view.h"
+ #include "absl/strings/substitute.h"
+diff --git a/tensorflow/lite/delegates/gpu/common/task/testing_util.cc b/tensorflow/lite/delegates/gpu/common/task/testing_util.cc
+index bd2ee2f4..418d0072 100644
+--- a/tensorflow/lite/delegates/gpu/common/task/testing_util.cc
++++ b/tensorflow/lite/delegates/gpu/common/task/testing_util.cc
+@@ -21,7 +21,7 @@ limitations under the License.
+ #include <vector>
+ 
+ #include "absl/status/status.h"
+-#include "absl/status/status_macros.h"
++#include "tensorflow/lite/delegates/gpu/common/status.h"
+ #include "absl/strings/str_cat.h"
+ 
+ namespace tflite {
+diff --git a/tensorflow/lite/delegates/gpu/common/tasks/special/conv_pointwise.cc b/tensorflow/lite/delegates/gpu/common/tasks/special/conv_pointwise.cc
+index 926f2f2c..02bf223f 100644
+--- a/tensorflow/lite/delegates/gpu/common/tasks/special/conv_pointwise.cc
++++ b/tensorflow/lite/delegates/gpu/common/tasks/special/conv_pointwise.cc
+@@ -24,7 +24,7 @@ limitations under the License.
+ #include <vector>
+ 
+ #include "absl/status/status.h"
+-#include "absl/status/status_macros.h"
++#include "tensorflow/lite/delegates/gpu/common/status.h"
+ #include "absl/strings/str_cat.h"
+ #include "absl/types/any.h"
+ #include "tensorflow/lite/delegates/gpu/common/operations.h"
+diff --git a/tensorflow/lite/delegates/gpu/gl/request_gpu_info.cc b/tensorflow/lite/delegates/gpu/gl/request_gpu_info.cc
+index 1af51dd2..db6788bc 100644
+--- a/tensorflow/lite/delegates/gpu/gl/request_gpu_info.cc
++++ b/tensorflow/lite/delegates/gpu/gl/request_gpu_info.cc
+@@ -19,7 +19,7 @@ limitations under the License.
+ #include <string>
+ 
+ #include "absl/status/status.h"
+-#include "absl/status/status_macros.h"
++#include "tensorflow/lite/delegates/gpu/common/status.h"
+ #include "tensorflow/lite/delegates/gpu/common/gpu_info.h"
+ #include "tensorflow/lite/delegates/gpu/gl/gl_errors.h"
+ #include "tensorflow/lite/delegates/gpu/gl/portable_gl31.h"
+-- 
+2.53.0
+

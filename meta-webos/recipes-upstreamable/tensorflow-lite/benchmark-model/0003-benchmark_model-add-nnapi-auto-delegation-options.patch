@@ -1,0 +1,105 @@
+From 178e8d7e0399df072db8da932e5bf721e48620c6 Mon Sep 17 00:00:00 2001
+From: hayoyo <hayoyo.chang@lge.com>
+Date: Tue, 15 Dec 2026 07:49:42 +0530
+Subject: [PATCH 3/3] benchmark_model: add nnapi auto delegation options
+
+Add the MinRes and MinLatencyMinRes auto delegation policies and the
+use_auto_delegate_caching, cache_dir and model_token caching options.
+
+Rebased onto 2.22 from the webOS patch
+0003-add-nnapi-auto-delegation-option.patch.
+
+Upstream-Status: Pending
+---
+ .../tools/benchmark/benchmark_tflite_model.cc | 43 +++++++++++++++++--
+ 1 file changed, 40 insertions(+), 3 deletions(-)
+
+diff --git a/tensorflow/lite/tools/benchmark/benchmark_tflite_model.cc b/tensorflow/lite/tools/benchmark/benchmark_tflite_model.cc
+index 732fffef..0b3d4d49 100644
+--- a/tensorflow/lite/tools/benchmark/benchmark_tflite_model.cc
++++ b/tensorflow/lite/tools/benchmark/benchmark_tflite_model.cc
+@@ -725,6 +725,12 @@ BenchmarkParams BenchmarkTfLiteModel::DefaultParams() {
+                           BenchmarkParam::Create<std::string>(""));
+   default_params.AddParam("ad_cpu_fallback_percentage",
+                           BenchmarkParam::Create<int32_t>(0));
++  default_params.AddParam("use_auto_delegate_caching",
++                          BenchmarkParam::Create<bool>(false));
++  default_params.AddParam("cache_dir",
++                          BenchmarkParam::Create<std::string>(""));
++  default_params.AddParam("model_token",
++                          BenchmarkParam::Create<std::string>(""));
+ #endif
+ 
+   tools::ProvidedDelegateList delegate_providers(&default_params);
+@@ -863,17 +869,31 @@ std::vector<Flag> BenchmarkTfLiteModel::GetFlags() {
+                        "It selects delegate according to given ad_policy. "),
+       CreateFlag<std::string>("ad_policy", &params_,
+                               "Acceleration policy for auto delegation. "
+-                              "There are 5 policies: "
++                              "There are 7 policies: "
+                               "  1. CPUOnly "
+                               "  2. MaximumPrecision "
+                               "  3. MinimumLatency "
+                               "  4. EnableLoadBalancing"
+-                              "  5. PytorchModelGPU"),
++                              "  5. PytorchModelGPU"
++                              "  6. MinRes"
++                              "  7. MinLatencyMinRes"),
+       CreateFlag<int32_t>(
+           "ad_cpu_fallback_percentage", &params_,
+           "A percentage of operation that is forced to fallback "
+           "to CPU. It is only valid when EnableLoadBalancing "
+-          "policy or PytorchModelGPU policy is set for ad_policy. ")
++          "policy or PytorchModelGPU policy is set for ad_policy. "),
++      CreateFlag<bool>(
++          "use_auto_delegate_caching", &params_,
++          "Whether to run benchmark_model using auto delegate caching. "
++          "By default it is set to be false. "
++          "It selects cache files according to given cache_dir and "
++          "model_token. "),
++      CreateFlag<std::string>("cache_dir", &params_,
++                              "Directory to store the cached model files for "
++                              "auto delegation kMinRes or kMinLatencyMinRes."),
++      CreateFlag<std::string>(
++          "model_token", &params_,
++          "Model token for auto delegation kMinRes or kMinLatencyMinRes.")
+ #endif
+   };
+ 
+@@ -956,6 +976,12 @@ void BenchmarkTfLiteModel::LogParams() {
+                       "Auto delegation acceleration policy", verbose);
+   LOG_BENCHMARK_PARAM(int32_t, "ad_cpu_fallback_percentage",
+                       "Auto delegation cpu fallback percentage", verbose);
++  LOG_BENCHMARK_PARAM(bool, "use_auto_delegate_caching",
++                      "Use auto delegation caching", verbose);
++  LOG_BENCHMARK_PARAM(std::string, "cache_dir",
++                      "Auto delegation cached model directory", verbose);
++  LOG_BENCHMARK_PARAM(std::string, "model_token",
++                      "Auto delegation model token", verbose);
+ #endif
+ 
+   for (const auto& delegate_provider :
+@@ -1324,9 +1350,20 @@ TfLiteStatus BenchmarkTfLiteModel::Init() {
+       apm.setPolicy(aif::AccelerationPolicyManager::kPytorchModelGPU);
+       apm.setCPUFallbackPercentage(
+           params_.Get<int32_t>("ad_cpu_fallback_percentage"));
++    } else if (acceleration_policy == "MinRes") {
++      apm.setPolicy(aif::AccelerationPolicyManager::kMinRes);
++    } else if (acceleration_policy == "MinLatencyMinRes") {
++      apm.setPolicy(aif::AccelerationPolicyManager::kMinLatencyMinRes);
+     } else {
+       TFLITE_LOG(INFO) << "Please input valid auto delegation policy.";
+     }
++
++    if (params_.Get<bool>("use_auto_delegate_caching")) {
++      std::string cache_dir = params_.Get<std::string>("cache_dir");
++      std::string model_token = params_.Get<std::string>("model_token");
++      apm.setNnapiCache(cache_dir, model_token);
++    }
++
+     ads.selectDelegate(*interpreter_, apm);
+   } else
+ #endif  // USE_AUTO_DELEGATE
+-- 
+2.53.0
+

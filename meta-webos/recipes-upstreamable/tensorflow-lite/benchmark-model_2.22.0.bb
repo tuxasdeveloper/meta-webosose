@@ -1,27 +1,24 @@
-# Copyright (c) 2022-2025 LG Electronics, Inc.
+# Copyright (c) 2022-2026 LG Electronics, Inc.
 
-require tensorflow-lite_2.9.3.inc
+require tensorflow-lite_${PV}.inc
 
 inherit pkgconfig
-
-PR = "r6"
 
 DEPENDS += " \
     tensorflow-lite \
 "
 
 SRC_URI += " \
-    file://0001-add-auto-delegation-option.patch \
-    file://0002-Enable-NNAPI-Options-in-benchmark_model-test.patch \
-    file://0003-add-nnapi-auto-delegation-option.patch \
-    file://0004-profile_summary_formatter-include-cstdint-and-map.patch \
+    file://0001-Enable-NNAPI-options-in-benchmark_model.patch \
+    file://0002-benchmark_model-add-auto-delegation-option.patch \
+    file://0003-benchmark_model-add-nnapi-auto-delegation-options.patch \
 "
 
 PACKAGECONFIG += "${@bb.utils.contains('COMBINED_FEATURES', 'webos-auto-acceleration', 'ads', '', d)}"
 
 PACKAGECONFIG[ads] = "-DENABLE_AUTO_DELEGATE=ON,-DENABLE_AUTO_DELEGATE=OFF,tflite-auto-delegation"
 
-# The bundled flatbuffers asks for a CMake older than 3.5
+# Some bundled dependencies ask for a CMake older than 3.5
 EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
 
 OECMAKE_TARGET_COMPILE = "benchmark_model"

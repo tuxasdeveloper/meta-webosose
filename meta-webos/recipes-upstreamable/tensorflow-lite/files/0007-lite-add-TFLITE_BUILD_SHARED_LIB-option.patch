@@ -1,0 +1,52 @@
+From c7b202f30785cc703e5e75d0f49585c6008e58f8 Mon Sep 17 00:00:00 2001
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Date: Tue, 15 Dec 2026 07:44:35 +0530
+Subject: [PATCH 7/7] lite: add TFLITE_BUILD_SHARED_LIB option
+
+BUILD_SHARED_LIBS=ON also turns every bundled dependency (XNNPACK,
+cpuinfo, pthreadpool, ruy, farmhash, ...) into its own shared library.
+Allow building only libtensorflow-lite as a shared library, with the
+bundled dependencies linked into it (build them with
+CMAKE_POSITION_INDEPENDENT_CODE=ON).
+
+Upstream-Status: Pending
+---
+ tensorflow/lite/CMakeLists.txt | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/tensorflow/lite/CMakeLists.txt b/tensorflow/lite/CMakeLists.txt
+index e286fee1..57075fe2 100644
+--- a/tensorflow/lite/CMakeLists.txt
++++ b/tensorflow/lite/CMakeLists.txt
+@@ -86,6 +86,7 @@ option(TFLITE_ENABLE_NNAPI "Enable NNAPI (Android only)." ON)
+ cmake_dependent_option(TFLITE_ENABLE_NNAPI_VERBOSE_VALIDATION "Enable NNAPI verbose validation." OFF
+                        "TFLITE_ENABLE_NNAPI" ON)
+ option(TFLITE_ENABLE_MMAP "Enable MMAP (unsupported on Windows)" ON)
++option(TFLITE_BUILD_SHARED_LIB "Build libtensorflow-lite as a shared library while the bundled dependencies stay static" OFF)
+ option(TFLITE_ENABLE_GPU "Enable GPU" OFF)
+ option(TFLITE_ENABLE_GPU_GL_ONLY "Build the GPU delegate with only the OpenGL ES backend" OFF)
+ option(TFLITE_ENABLE_METAL "Enable Metal delegate (iOS only)" OFF)
+@@ -749,7 +750,10 @@ else()
+   list(FILTER _ALL_TFLITE_SRCS EXCLUDE REGEX ".*mmap_allocation\\.cc$")
+ endif()
+ 
+-add_library(tensorflow-lite
++if(TFLITE_BUILD_SHARED_LIB)
++  set(_TFLITE_LIBRARY_TYPE SHARED)
++endif()
++add_library(tensorflow-lite ${_TFLITE_LIBRARY_TYPE}
+   ${_ALL_TFLITE_SRCS}
+ )
+ set(_ALL_TFLITE_HDRS ${_ALL_TFLITE_SRCS})
+@@ -782,7 +786,7 @@ target_link_libraries(tensorflow-lite
+     ${TFLITE_TARGET_DEPENDENCIES}
+ )
+ 
+-if (NOT BUILD_SHARED_LIBS)
++if (NOT BUILD_SHARED_LIBS AND NOT TFLITE_BUILD_SHARED_LIB)
+   list(APPEND TFLITE_TARGET_PUBLIC_OPTIONS "-DTFL_STATIC_LIBRARY_BUILD")
+ endif()
+ 
+-- 
+2.53.0
+

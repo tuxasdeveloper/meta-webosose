@@ -1,0 +1,166 @@
+From 3cd72e7a7ef4f6aa65773e887282fe60094b8e48 Mon Sep 17 00:00:00 2001
+From: "yeseul.joo" <yeseul.joo@lge.com>
+Date: Tue, 15 Dec 2026 07:49:42 +0530
+Subject: [PATCH 2/3] benchmark_model: add auto delegation option
+
+ENABLE_AUTO_DELEGATE builds benchmark_model with the webOS
+tflite-auto-delegation library (pkg-config auto-delegation) and adds
+the use_auto_delegate, ad_policy and ad_cpu_fallback_percentage flags.
+With use_auto_delegate the delegate is selected by
+aif::AutoDelegateSelector instead of the delegate providers.
+
+Rebased onto 2.22 from the webOS patch
+0001-add-auto-delegation-option.patch.
+
+Upstream-Status: Pending
+---
+ .../lite/tools/benchmark/CMakeLists.txt       |  8 +++
+ .../tools/benchmark/benchmark_tflite_model.cc | 69 ++++++++++++++++++-
+ .../tools/benchmark/benchmark_tflite_model.h  |  4 ++
+ 3 files changed, 80 insertions(+), 1 deletion(-)
+
+diff --git a/tensorflow/lite/tools/benchmark/CMakeLists.txt b/tensorflow/lite/tools/benchmark/CMakeLists.txt
+index 145cf7a8..a19ece7e 100644
+--- a/tensorflow/lite/tools/benchmark/CMakeLists.txt
++++ b/tensorflow/lite/tools/benchmark/CMakeLists.txt
+@@ -77,6 +77,14 @@ if(TFLITE_ENABLE_EXTERNAL_DELEGATE)
+   )
+ endif()  # TFLITE_ENABLE_EXTERNAL_DELEGATE
+ 
++option(ENABLE_AUTO_DELEGATE "Enable Auto Delegate option" OFF)
++if(ENABLE_AUTO_DELEGATE)
++  find_package(PkgConfig REQUIRED)
++  pkg_check_modules(AUTO_DELEGATE REQUIRED IMPORTED_TARGET auto-delegation)
++  list(APPEND TFLITE_BENCHMARK_CC_OPTIONS "-DUSE_AUTO_DELEGATE")
++  list(APPEND TFLITE_BENCHMARK_LIBS PkgConfig::AUTO_DELEGATE)
++endif()  # ENABLE_AUTO_DELEGATE
++
+ # The NNAPI delegate is also enabled on webOS, not only on Android.
+ if(_TFLITE_ENABLE_NNAPI)
+   list(APPEND TFLITE_BENCHMARK_SRCS
+diff --git a/tensorflow/lite/tools/benchmark/benchmark_tflite_model.cc b/tensorflow/lite/tools/benchmark/benchmark_tflite_model.cc
+index f6ccb18a..732fffef 100644
+--- a/tensorflow/lite/tools/benchmark/benchmark_tflite_model.cc
++++ b/tensorflow/lite/tools/benchmark/benchmark_tflite_model.cc
+@@ -718,6 +718,14 @@ BenchmarkParams BenchmarkTfLiteModel::DefaultParams() {
+                           BenchmarkParam::Create<int32_t>(15));
+   default_params.AddParam("alloc_type_display_length",
+                           BenchmarkParam::Create<int32_t>(18));
++#ifdef USE_AUTO_DELEGATE
++  default_params.AddParam("use_auto_delegate",
++                          BenchmarkParam::Create<bool>(false));
++  default_params.AddParam("ad_policy",
++                          BenchmarkParam::Create<std::string>(""));
++  default_params.AddParam("ad_cpu_fallback_percentage",
++                          BenchmarkParam::Create<int32_t>(0));
++#endif
+ 
+   tools::ProvidedDelegateList delegate_providers(&default_params);
+   delegate_providers.AddAllDelegateParams();
+@@ -846,7 +854,28 @@ std::vector<Flag> BenchmarkTfLiteModel::GetFlags() {
+                        "terminates the program."),
+       CreateFlag<std::string>(
+           "result_file_path", &params_,
+-          "Path to save the benchmark result in binary proto format.")};
++          "Path to save the benchmark result in binary proto format.")
++#ifdef USE_AUTO_DELEGATE
++      ,
++      CreateFlag<bool>("use_auto_delegate", &params_,
++                       "Whether to run benchmark_model using auto delegate. "
++                       "By default it is set to be false. "
++                       "It selects delegate according to given ad_policy. "),
++      CreateFlag<std::string>("ad_policy", &params_,
++                              "Acceleration policy for auto delegation. "
++                              "There are 5 policies: "
++                              "  1. CPUOnly "
++                              "  2. MaximumPrecision "
++                              "  3. MinimumLatency "
++                              "  4. EnableLoadBalancing"
++                              "  5. PytorchModelGPU"),
++      CreateFlag<int32_t>(
++          "ad_cpu_fallback_percentage", &params_,
++          "A percentage of operation that is forced to fallback "
++          "to CPU. It is only valid when EnableLoadBalancing "
++          "policy or PytorchModelGPU policy is set for ad_policy. ")
++#endif
++  };
+ 
+   flags.insert(flags.end(), specific_flags.begin(), specific_flags.end());
+ 
+@@ -920,6 +949,14 @@ void BenchmarkTfLiteModel::LogParams() {
+                       "Tensor type display length", verbose);
+   LOG_BENCHMARK_PARAM(int32_t, "alloc_type_display_length",
+                       "Tensor allocation type display length", verbose);
++#ifdef USE_AUTO_DELEGATE
++  LOG_BENCHMARK_PARAM(bool, "use_auto_delegate", "Use auto delegation",
++                      verbose);
++  LOG_BENCHMARK_PARAM(std::string, "ad_policy",
++                      "Auto delegation acceleration policy", verbose);
++  LOG_BENCHMARK_PARAM(int32_t, "ad_cpu_fallback_percentage",
++                      "Auto delegation cpu fallback percentage", verbose);
++#endif
+ 
+   for (const auto& delegate_provider :
+        tools::GetRegisteredDelegateProviders()) {
+@@ -1265,6 +1302,35 @@ TfLiteStatus BenchmarkTfLiteModel::Init() {
+   cpu_partition_count_ = 0;
+   is_fully_delegated_ = false;
+ 
++#ifdef USE_AUTO_DELEGATE
++  aif::AutoDelegateSelector ads;
++  if (params_.Get<bool>("use_auto_delegate")) {
++    TFLITE_LOG(INFO) << "INFO: use_auto_delegate is set, all the other 'use "
++                     << "delegate' options ( ex. use_gpu ) will be ignored. "
++                     << "Also, num_thread and use_caching are ignored.";
++    aif::AccelerationPolicyManager apm;
++    std::string acceleration_policy = params_.Get<std::string>("ad_policy");
++    if (acceleration_policy == "CPUOnly") {
++      apm.setPolicy(aif::AccelerationPolicyManager::kCPUOnly);
++    } else if (acceleration_policy == "MaximumPrecision") {
++      apm.setPolicy(aif::AccelerationPolicyManager::kMaximumPrecision);
++    } else if (acceleration_policy == "MinimumLatency") {
++      apm.setPolicy(aif::AccelerationPolicyManager::kMinimumLatency);
++    } else if (acceleration_policy == "EnableLoadBalancing") {
++      apm.setPolicy(aif::AccelerationPolicyManager::kEnableLoadBalancing);
++      apm.setCPUFallbackPercentage(
++          params_.Get<int32_t>("ad_cpu_fallback_percentage"));
++    } else if (acceleration_policy == "PytorchModelGPU") {
++      apm.setPolicy(aif::AccelerationPolicyManager::kPytorchModelGPU);
++      apm.setCPUFallbackPercentage(
++          params_.Get<int32_t>("ad_cpu_fallback_percentage"));
++    } else {
++      TFLITE_LOG(INFO) << "Please input valid auto delegation policy.";
++    }
++    ads.selectDelegate(*interpreter_, apm);
++  } else
++#endif  // USE_AUTO_DELEGATE
++  {  // Apply the delegates of the delegate providers.
+   // Contains all ids of TfLiteNodes that have been checked to see whether
+   // it's delegated or not.
+   std::unordered_set<int> checked_node_ids;
+@@ -1366,6 +1432,7 @@ TfLiteStatus BenchmarkTfLiteModel::Init() {
+       }
+     }
+   }
++  }  // Apply the delegates of the delegate providers.
+ 
+   if (interpreter_runner_->AllocateTensors() != kTfLiteOk) {
+     TFLITE_LOG(ERROR) << "Failed to allocate tensors!";
+diff --git a/tensorflow/lite/tools/benchmark/benchmark_tflite_model.h b/tensorflow/lite/tools/benchmark/benchmark_tflite_model.h
+index 6c86b80b..31aacb57 100644
+--- a/tensorflow/lite/tools/benchmark/benchmark_tflite_model.h
++++ b/tensorflow/lite/tools/benchmark/benchmark_tflite_model.h
+@@ -32,6 +32,10 @@ limitations under the License.
+ #include "tensorflow/lite/tools/benchmark/benchmark_model.h"
+ #include "tensorflow/lite/tools/model_loader.h"
+ #include "tensorflow/lite/tools/utils.h"
++#ifdef USE_AUTO_DELEGATE
++#include <aif/auto_delegation/AccelerationPolicyManager.h>
++#include <aif/auto_delegation/AutoDelegateSelector.h>
++#endif
+ 
+ namespace tflite {
+ namespace benchmark {
+-- 
+2.53.0
+
