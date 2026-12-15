@@ -12,7 +12,7 @@ LIC_FILES_CHKSUM = " \
 DEPENDS = "qtdeclarative wayland-native qtwayland qtwayland-native qt-features-webos pmloglib webos-wayland-extensions glib-2.0 qtwayland-webos"
 
 WEBOS_VERSION = "2.0.0-423_6f49cced1cd4aea27f14d136e1c8ce846beef62a"
-PR = "r70"
+PR = "r71"
 
 inherit webos_qmake6
 inherit webos_pkgconfig
@@ -27,8 +27,6 @@ SRC_URI += " \
     file://0001-TouchHotspot-also-check-the-swipe-distance-on-releas.patch \
     file://0002-eglfs_kms_webos-allow-setting-the-output-format-and-.patch \
 "
-# QEMU's virtio-gpu needs an XRGB framebuffer and a mode fixed to the geometry
-SRC_URI:append:qemuall = " file://product.env"
 
 
 inherit webos_systemd
@@ -71,10 +69,6 @@ do_install:append() {
         mkdir -p ${D}${libdir}/${BPN}
         find ${B} -name \*.gcno -exec cp -t ${D}${libdir}/${BPN} {} \;
     fi
-}
-
-do_install:append:qemuall() {
-    install -m 0644 ${UNPACKDIR}/product.env ${D}${sysconfdir}/surface-manager.d/product.env
 }
 
 TARGET_CXXFLAGS:append = " ${@bb.utils.contains('IMAGE_FEATURES', 'webos-test', '--coverage -fprofile-dir=/tmp/luna-surfacemanager-gcov -O0', '', d)}"
