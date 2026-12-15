@@ -123,6 +123,23 @@ do_rootfs[depends] += "libpbnjson-native:do_populate_sysroot"
 IMAGE_FSTYPES:qemux86 = "wic.vmdk.gz"
 IMAGE_FSTYPES:qemux86-64 = "wic.vmdk.gz"
 
+# runqemu boots the uncompressed wic.vmdk; keep the .gz for distribution
+IMAGE_FSTYPES:append:qemux86 = " wic.vmdk"
+IMAGE_FSTYPES:append:qemux86-64 = " wic.vmdk"
+QB_DEFAULT_FSTYPE:qemux86 = "wic.vmdk"
+QB_DEFAULT_FSTYPE:qemux86-64 = "wic.vmdk"
+# The wic layout mounts /boot from /dev/sda1, but runqemu attaches a wic.vmdk
+# as a virtio disk (/dev/vda) and the boot stops in emergency mode: attach it
+# as a SCSI disk instead.
+QB_ROOTFS_OPT:qemux86 = "-drive id=disk0,file=@ROOTFS@,if=none,format=vmdk -device virtio-scsi-pci,id=scsi -device scsi-hd,drive=disk0"
+QB_ROOTFS_OPT:qemux86-64 = "-drive id=disk0,file=@ROOTFS@,if=none,format=vmdk -device virtio-scsi-pci,id=scsi -device scsi-hd,drive=disk0"
+# The webOS UI does not start in the default 256 MB
+QB_MEM:qemux86 = "-m 2048"
+QB_MEM:qemux86-64 = "-m 2048"
+# The webOS UI is laid out for 1920x1080; virtio-gpu defaults to 1280x800
+QB_OPT_APPEND:append:qemux86 = " -global virtio-vga.xres=1920 -global virtio-vga.yres=1080 -global virtio-vga-gl.xres=1920 -global virtio-vga-gl.yres=1080"
+QB_OPT_APPEND:append:qemux86-64 = " -global virtio-vga.xres=1920 -global virtio-vga.yres=1080 -global virtio-vga-gl.xres=1920 -global virtio-vga-gl.yres=1080"
+
 # Create the CVE status as a json file and set file name as below.
 # CVE status will be generated only when INHERIT += "cve_check"
 CVE_CHECK_FORMAT_TEXT = "0"
