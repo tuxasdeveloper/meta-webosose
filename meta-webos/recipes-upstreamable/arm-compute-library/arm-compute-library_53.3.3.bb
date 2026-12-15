@@ -1,23 +1,18 @@
 SUMMARY = "The ARM Computer Vision and Machine Learning library"
 DESCRIPTION = "The ARM Computer Vision and Machine Learning library is a set of functions optimised for both ARM CPUs and GPUs."
 LICENSE = "MIT"
-LIC_FILES_CHKSUM = "file://LICENSE;md5=f3c5879801d3cffc4ac2399f2b8e8ec5"
+LIC_FILES_CHKSUM = "file://LICENSES/MIT.txt;md5=3912d958d00bac4a6b550f75d7c806bb"
 
-# upstream moved the 22.08 history off main
-SRCBRANCH = "archived-releases"
+SRCBRANCH = "releases/arm_compute_${@d.getVar('PV').replace('.', '_')}"
 # Matches v${PV}
-SRCREV = "aabef6c0584f06f4c0f4b61fb787d80374240619"
+SRCREV = "fdd4fee36056e76a31179128f4ccf168194d8a73"
 
 SRC_URI = " \
     git://github.com/ARM-software/ComputeLibrary.git;branch=${SRCBRANCH};protocol=https \
-    file://0001-webos-build-support.patch \
-    file://0001-OpenCL-dlopen-libOpenCL.so.1-instead-of-libO.patch \
-    file://0001-Fix-build-with-gcc-13.patch \
+    file://0001-OpenCL-dlopen-libOpenCL.so.1-instead-of-libOpenCL.so.patch \
+    file://0002-webos-build-support.patch \
     file://arm-compute-library.pc.in \
 "
-
-PR = "r3"
-
 
 # scons here is too old for MAXLINELENGTH
 SCONS_MAXLINELENGTH = ""
@@ -39,7 +34,7 @@ PACKAGECONFIG[cppthreads] = "cppthreads=1,cppthreads=0"
 PACKAGECONFIG[examples] = "examples=1,examples=0"
 
 # Specify any options you want to pass to scons using EXTRA_OESCONS:
-EXTRA_OESCONS = "build=cross_compile os=linux toolchain_prefix=' ' extra_cxx_flags='-fPIC -O2 --include=cstdint' ${PACKAGECONFIG_CONFARGS}"
+EXTRA_OESCONS = "build=cross_compile os=linux toolchain_prefix=' ' extra_cxx_flags='-fPIC -O2' ${PACKAGECONFIG_CONFARGS}"
 
 EXTRA_OESCONS:append:aarch64 = " arch=arm64-v8a neon=1"
 EXTRA_OESCONS:append:arm = " os=webos neon=1 arch=armv7a${@ '-hf' if (d.getVar('TUNE_CCARGS_MFLOAT') == 'hard') else ''}"

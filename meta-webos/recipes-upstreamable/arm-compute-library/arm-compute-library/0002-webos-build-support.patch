@@ -1,0 +1,75 @@
+From 2b390d0d08bc9fb42b05278954202db708f09b29 Mon Sep 17 00:00:00 2001
+From: "kijoong.lee" <kijoong.lee@lge.com>
+Date: Tue, 15 Dec 2026 07:50:42 +0530
+Subject: [PATCH 2/2] webos build support
+
+Add os=webos (like linux, with softfp for armv7a without hf) and the
+PREFIX/prefix variables that scons.bbclass passes, which SConstruct
+rejects as unknown otherwise.
+
+Rebased onto v53.3.3 from the webOS patch 0001-webos-build-support.patch.
+
+Upstream-Status: Pending
+---
+ SConstruct | 14 ++++++++------
+ 1 file changed, 8 insertions(+), 6 deletions(-)
+
+diff --git a/SConstruct b/SConstruct
+index 5380f14..fd14384 100644
+--- a/SConstruct
++++ b/SConstruct
+@@ -103,7 +103,7 @@ vars.AddVariables(
+                   allowed_values=("armv7a", "armv7a-hf", "arm64-v8a", "arm64-v8.2-a", "arm64-v8.2-a-sve", "arm64-v8.2-a-sve2", "x86_32", "x86_64",
+                                   "armv8a", "armv8.2-a", "armv8.2-a-sve", "armv8.6-a", "armv8.6-a-sve", "armv8.6-a-sve2", "armv8.6-a-sve2-sme2", "armv8r64", "x86")),
+     EnumVariable("estate", "Execution State", "auto", allowed_values=("auto", "32", "64")),
+-    EnumVariable("os", "Target OS. With bare metal selected, only Arm® Neon™ (not OpenCL) can be used, static libraries get built and Neon™'s multi-threading support is disabled.", "linux", allowed_values=("linux", "android", "tizen", "macos", "bare_metal", "openbsd", "freebsd","windows", "qnx")),
++    EnumVariable("os", "Target OS. With bare metal selected, only Arm® Neon™ (not OpenCL) can be used, static libraries get built and Neon™'s multi-threading support is disabled.", "linux", allowed_values=("linux", "android", "tizen", "macos", "bare_metal", "openbsd", "freebsd","windows", "qnx", "webos")),
+     EnumVariable("build", "Either build directly on your device (native) or cross compile from your desktop machine (cross-compile). In both cases make sure the compiler is available in your path.", "cross_compile", allowed_values=("native", "cross_compile", "embed_only")),
+     BoolVariable("examples", "Build example programs", True),
+     BoolVariable("gemm_tuner", "Build gemm_tuner programs", True),
+@@ -150,7 +150,9 @@ vars.AddVariables(
+     ("compiler_cache", "Command to prefix to the C and C++ compiler (e.g ccache)", ""),
+     ("specs_file", "Specs file to use (e.g. rdimon.specs)", ""),
+     ("build_config", "Operator/Data-type/Data-layout configuration to use for tailored ComputeLibrary builds. Can be a JSON file or a JSON formatted string", ""),
+-    BoolVariable("test_static_dynamic_linking", "Test that Compute Library built as a static library can be linked into another shared library", False)
++    BoolVariable("test_static_dynamic_linking", "Test that Compute Library built as a static library can be linked into another shared library", False),
++    ("PREFIX", "Dummy variable to prevent yocto build error", ""),
++    ("prefix", "Dummy variable to prevent yocto build error", "")
+ )
+ 
+ if version_at_least(SCons.__version__, "4.0"):
+@@ -234,7 +236,7 @@ if env['os'] == 'bare_metal':
+          print("ERROR: OpenMP and C++11 threads not supported in bare_metal. Use cppthreads=0 openmp=0")
+          Exit(1)
+ 
+-if env['opencl'] and env['embed_kernels'] and env['compress_kernels'] and env['os'] not in ['android']:
++if env['opencl'] and env['embed_kernels'] and env['compress_kernels'] and env['os'] not in ['android', 'webos']:
+     print("Compressed kernels are supported only for android builds")
+     Exit(1)
+ 
+@@ -282,11 +284,11 @@ if env['profile']:
+ 
+ cpp_tool = {'linux': 'g++', 'android' : 'clang++',
+              'tizen': 'g++', 'macos':'clang++',
+-             'bare_metal':'g++', 'openbsd':'g++', 'freebsd':'clang++', 'windows':'clang-cl', 'qnx':'qcc -Vgcc_ntoaarch64le'}
++             'bare_metal':'g++', 'openbsd':'g++', 'freebsd':'clang++', 'windows':'clang-cl', 'qnx':'qcc -Vgcc_ntoaarch64le', 'webos': 'g++'}
+ 
+ c_tool = {'linux':'gcc', 'android': 'clang', 'tizen':'gcc',
+           'macos':'clang','bare_metal':'gcc',
+-          'openbsd':'gcc', 'freebsd':'clang++', 'windows':'clang-cl', 'qnx':'qcc -Vgcc_ntoaarch64le'}
++          'openbsd':'gcc', 'freebsd':'clang++', 'windows':'clang-cl', 'qnx':'qcc -Vgcc_ntoaarch64le', 'webos': 'gcc'}
+ 
+ default_cpp_compiler = cpp_tool[env['os']]
+ default_c_compiler = c_tool[env['os']]
+@@ -366,7 +368,7 @@ else: # NONE "multi_isa" builds
+ 
+     if 'v7a' in env['arch']:
+         env.Append(CCFLAGS = ['-march=armv7-a', '-mthumb', '-mfpu=neon'])
+-        if (env['os'] == 'android' or env['os'] == 'tizen') and not 'hf' in env['arch']:
++        if (env['os'] == 'android' or env['os'] == 'tizen' or env['os'] == 'webos') and not 'hf' in env['arch']:
+             env.Append(CCFLAGS = ['-mfloat-abi=softfp'])
+         else:
+             env.Append(CCFLAGS = ['-mfloat-abi=hard'])
+-- 
+2.53.0
+
