@@ -10,24 +10,17 @@ BRANCH = "branches/armnn_${BPV}"
 
 SRC_URI = " \
     git://github.com/ARM-software/armnn.git;branch=${BRANCH};protocol=https \
-    file://0001-Fix-build-with-gcc-13.patch \
     file://armnn-tflite.pc.in \
     file://armnn-delegate.pc.in \
 "
 
 # Matches v${PV}
-SRCREV = "0ba0b2bf80f1d7aff1eff8de2b67eb04081b2af0"
-
-PR = "r3"
-
+SRCREV = "206dcfdb36a7b7922b114d46123d5b656faa5b53"
 
 inherit cmake
 inherit pkgconfig
 
 DEPENDS = " \
-    boost \
-    protobuf \
-    stb \
     half \
     xxd-native \
     arm-compute-library \
@@ -37,8 +30,6 @@ RDEPENDS_WEBOS = ""
 
 RDEPENDS:${PN}   = " \
     arm-compute-library \
-    protobuf \
-    boost \
     ${RDEPENDS_WEBOS} \
 "
 
@@ -54,23 +45,26 @@ PACKAGECONFIG[neon] = " \
 PACKAGECONFIG[opencl] = " \
     -DARMCOMPUTECL=1 \
     -DFLATC=${STAGING_BINDIR_NATIVE}/flatc \
+    -DFLATBUFFERS_ROOT=${STAGING_DIR_HOST}${prefix} \
     -DOPENCL_INCLUDE=${STAGING_INCDIR}, \
     -DARMCOMPUTECL=0, \
     opencl-headers opencl-clhpp flatbuffers flatbuffers-native \
 "
 
 PACKAGECONFIG[tensorflow-lite] = " \
-    -DTF_LITE_GENERATED_PATH=${STAGING_DIR_TARGET}/usr/include/tensorflow/lite/schema \
-    -DTfLite_INCLUDE_DIR=${STAGING_DIR_TARGET}/usr/include/tensorflow-lite \
-    -DTfLite_Schema_INCLUDE_PATH=${STAGING_DIR_TARGET}/usr/include/tensorflow/lite/schema \
+    -DTF_LITE_GENERATED_PATH=${STAGING_INCDIR}/tensorflow/lite/schema \
+    -DFLATBUFFERS_ROOT=${STAGING_DIR_HOST}${prefix} \
     -DBUILD_TF_LITE_PARSER=1, \
     -DBUILD_TF_LITE_PARSER=0, \
     flatbuffers tensorflow-lite \
 "
 
 PACKAGECONFIG[tensorflow-lite-delegate] = " \
-    -DBUILD_ARMNN_TFLITE_DELEGATE=1, \
-    -DBUILD_ARMNN_TFLITE_DELEGATE=0, \
+    -DBUILD_CLASSIC_DELEGATE=1 \
+    -DBUILD_DELEGATE_JNI_INTERFACE=0 \
+    -DTENSORFLOW_ROOT=${STAGING_INCDIR} \
+    -DTFLITE_LIB_ROOT=${STAGING_LIBDIR}, \
+    -DBUILD_CLASSIC_DELEGATE=0, \
     tensorflow-lite \
 "
 
@@ -90,8 +84,8 @@ PACKAGECONFIG[ref] = " \
 "
 
 EXTRA_OECMAKE += " \
-    -DSHARED_BOOST=1 \
-    -DHALF_INCLUDE=${STAGING_DIR_HOST} \
+    -DHALF_INCLUDE=${STAGING_INCDIR} \
+    -DARMNN_SAMPLE_APPS_ENABLED=0 \
 "
 
 ARMNN_INSTALL_DIR = "${bindir}/${P}"
@@ -118,8 +112,7 @@ do_install:append() {
 
         # install delegate headers
         install -d ${D}${includedir}/armnn/delegate
-        cd "${S}/delegate/include"
-        for file in $(find . -name '*.h*'); do
+        for file in $(find ${S}/delegate/classic/include ${S}/delegate/common/include -name '*.h*'); do
             cp $CP_ARGS "${file}" "${D}${includedir}/armnn/delegate"
         done
 
@@ -175,5 +168,3 @@ WARN_QA:append = " buildpaths"
 # CMake 4 rejects the old cmake_minimum_required of this project
 EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
 
-# GCC 15 no longer includes <cstdint> indirectly
-CXXFLAGS += "--include=cstdint"

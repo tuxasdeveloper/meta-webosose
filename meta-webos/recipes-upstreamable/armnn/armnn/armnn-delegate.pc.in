@@ -3,4 +3,4 @@ Description: ArmNN TfLite Delgate c++ shared library
 Version: @version@
 Requires:
 Libs: -L@libdir@ -larmnn -larmnnBasePipeServer -ltimelineDecoder -ltimelineDecoderJson -larmnnDelegate
-Cflags: -I@includedir@ -I@includedir@/armnn -I@includedir@/armnn/profiling
+Cflags: -I@includedir@ -I@includedir@/armnn -I@includedir@/armnn/delegate -I@includedir@/armnn/profiling

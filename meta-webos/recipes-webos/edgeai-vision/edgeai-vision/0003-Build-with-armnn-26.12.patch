@@ -1,0 +1,74 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] Build with armnn 26.12
+
+armnnDelegate::DelegateOptions has no assignment operator since armnn
+24.x (it holds a std::unique_ptr to its implementation):
+
+  ArmNNDelegate.cpp:73:42: error: use of deleted function
+  'armnnDelegate::DelegateOptions& armnnDelegate::DelegateOptions::operator=(const armnnDelegate::DelegateOptions&)'
+
+Hold the options through a std::unique_ptr and construct them in place.
+
+Upstream-Status: Pending
+---
+diff -ru a/core/delegate/ArmNNDelegate.cpp b/core/delegate/ArmNNDelegate.cpp
+--- a/core/delegate/ArmNNDelegate.cpp
++++ b/core/delegate/ArmNNDelegate.cpp
+@@ -14,7 +14,7 @@
+ 
+ ArmNNDelegate::ArmNNDelegate(const std::string& option)
+     : Delegate("ArmNNDelegate", option)
+-    , m_delegateOptions(armnn::Compute::CpuAcc)
++    , m_delegateOptions(std::make_unique<armnnDelegate::DelegateOptions>(armnn::Compute::CpuAcc))
+ {
+     rj::Document payload;
+     payload.Parse(m_option.c_str());
+@@ -67,10 +67,8 @@
+         values.get()[i] = opt.second.c_str();
+         if (i < UINT_MAX) i++;
+     }
+-    armnnDelegate::DelegateOptions options(
++    m_delegateOptions = std::make_unique<armnnDelegate::DelegateOptions>(
+             keys.get(), values.get(), numOptions, nullptr);
+-
+-    m_delegateOptions = std::move(options);
+ }
+ 
+ ArmNNDelegate::~ArmNNDelegate()
+@@ -99,13 +97,13 @@
+ TfLiteDelegatePtr ArmNNDelegate::getTfLiteDelegate() const
+ {
+     return TfLiteDelegatePtr(
+-            armnnDelegate::TfLiteArmnnDelegateCreate(m_delegateOptions),
++            armnnDelegate::TfLiteArmnnDelegateCreate(*m_delegateOptions),
+             armnnDelegate::TfLiteArmnnDelegateDelete);
+ }
+ 
+ const armnnDelegate::DelegateOptions& ArmNNDelegate::getDelegateOptions() const
+ {
+-    return m_delegateOptions;
++    return *m_delegateOptions;
+ }
+ 
+ } // end of namespace aif
+diff -ru a/include/aif/delegate/ArmNNDelegate.h b/include/aif/delegate/ArmNNDelegate.h
+--- a/include/aif/delegate/ArmNNDelegate.h
++++ b/include/aif/delegate/ArmNNDelegate.h
+@@ -8,6 +8,8 @@
+ 
+ #include <armnn/delegate/armnn_delegate.hpp>
+ #include <armnn/delegate/DelegateOptions.hpp>
++
++#include <memory>
+ #include <aif/base/Delegate.h>
+ #include <aif/base/DelegateFactory.h>
+ #include <aif/base/DelegateFactoryRegistrations.h>
+@@ -27,7 +29,7 @@
+ 
+ private:
+     void parseOption();
+-    armnnDelegate::DelegateOptions m_delegateOptions;
++    std::unique_ptr<armnnDelegate::DelegateOptions> m_delegateOptions;
+ 
+     bool updateCachedNetworkFile(const std::string& filepath) const;
+ };
