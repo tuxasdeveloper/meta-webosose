@@ -1,6 +1,6 @@
 # Copyright (c) 2017-2025 LG Electronics, Inc.
 
-EXTENDPRAUTO:append:rpi = "webosrpi43"
+EXTENDPRAUTO:append:rpi = "webosrpi44"
 
 SHRT_VER = "${@oe.utils.trim_version('${PV}', 2)}"
 FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}-${SHRT_VER}:${THISDIR}/${BPN}:"
@@ -29,6 +29,11 @@ SRC_URI:append:rpi = " \
 "
 # After vc4graphics.cfg from meta-raspberrypi, so that it wins
 SRC_URI:append:raspberrypi5 = " file://vc4-module.cfg file://pagesize-4k.cfg"
+
+# vc4 is loaded from modules-load.d (webos-rpi.inc), early in boot; udev does
+# not reliably load the HDMI DDC I2C driver before it, which leaves vc4's
+# HDMI bind deferred with no display. Load it the same way.
+KERNEL_MODULE_AUTOLOAD:append:raspberrypi5 = " i2c-brcmstb"
 
 KERNEL_MODULE_AUTOLOAD:append:rpi = " \
     i2c-dev \
