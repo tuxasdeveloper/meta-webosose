@@ -25,6 +25,7 @@ haldaemon:x:68:haldaemon
 shutdown:x:70:
 dbus:x:81:dbus
 netdev:x:82:system,network,bluetooth,wifi
+clock:x:84:
 users:x:100:sync
 developer:x:504:developer,dev-func
 compositor:x:505:wam,graphics,media
