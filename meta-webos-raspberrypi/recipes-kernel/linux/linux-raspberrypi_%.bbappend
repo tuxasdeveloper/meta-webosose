@@ -1,6 +1,6 @@
 # Copyright (c) 2017-2025 LG Electronics, Inc.
 
-EXTENDPRAUTO:append:rpi = "webosrpi41"
+EXTENDPRAUTO:append:rpi = "webosrpi42"
 
 SHRT_VER = "${@oe.utils.trim_version('${PV}', 2)}"
 FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}-${SHRT_VER}:${THISDIR}/${BPN}:"
@@ -27,6 +27,8 @@ SRC_URI:append:rpi = " \
     file://zram.cfg \
     file://security.cfg \
 "
+# After vc4graphics.cfg from meta-raspberrypi, so that it wins
+SRC_URI:append:raspberrypi5 = " file://vc4-module.cfg"
 
 KERNEL_MODULE_AUTOLOAD:append:rpi = " \
     i2c-dev \
