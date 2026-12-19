@@ -41,11 +41,14 @@ MACHINE_ESSENTIAL_EXTRA_RRECOMMENDS:append = " ${RPI_KERNEL_MODULES}"
 RPI_KERNEL_MODULES = " \
     kernel-module-bcm2835-wdt \
     kernel-module-bluetooth \
+    kernel-module-bnep \
     kernel-module-brcmfmac \
+    kernel-module-brcmfmac-cyw \
     kernel-module-brcmfmac-wcc \
     kernel-module-bridge \
     kernel-module-btbcm \
     kernel-module-btusb \
+    kernel-module-cdc-ether \
     kernel-module-configs \
     kernel-module-evdev \
     kernel-module-hci-uart \
@@ -53,10 +56,12 @@ RPI_KERNEL_MODULES = " \
     kernel-module-hid-sony \
     kernel-module-hmac \
     kernel-module-i2c-bcm2708 \
+    kernel-module-joydev \
     kernel-module-media \
     kernel-module-raspberrypi-gpiomem \
     kernel-module-rfcomm \
     kernel-module-snd-bcm2835 \
+    kernel-module-snd-soc-hdmi-codec \
     kernel-module-snd-usb-audio \
     kernel-module-uinput \
     kernel-module-uvcvideo \
@@ -64,18 +69,23 @@ RPI_KERNEL_MODULES = " \
     kernel-module-videodev \
     kernel-module-xpad \
 "
+# Notes on the shared list above (packages a kernel does not build are
+# simply skipped, as these are only recommended):
+#  - brcmfmac-cyw: the vendor part of brcmfmac for the Cypress/Infineon
+#    Wi-Fi chips of the Pi 3B+, Pi 4 and Pi 5; without it brcmfmac fails
+#    with "brcmf_fwvid_request_module: mod=cyw" and there is no wlan0.
+#  - cdc-ether: USB Ethernet adapters; webos-connman-adapter.sh loads it.
+#  - snd-soc-hdmi-codec: HDMI audio when the full KMS driver (vc4-kms-v3d)
+#    drives HDMI.
 # Few more modules which are automatically loaded on
 # raspberrypi4 when all kernel-modules are installed
 RPI_KERNEL_MODULES:append:raspberrypi4 = " \
     kernel-module-8021q \
     kernel-module-bcm2835-codec \
     kernel-module-bcm2835-v4l2 \
-    kernel-module-bnep \
-    kernel-module-cdc-ether \
     kernel-module-cifs \
     kernel-module-cmac \
     kernel-module-fixed \
-    kernel-module-joydev \
     kernel-module-libarc4 \
     kernel-module-md4 \
     kernel-module-raspberrypi-hwmon \
@@ -84,6 +94,26 @@ RPI_KERNEL_MODULES:append:raspberrypi4 = " \
     kernel-module-uio-pdrv-genirq \
     kernel-module-v3d \
     ${@oe.utils.conditional('USE_MIC_ARRAY', '1', '${RPI_KERNEL_MODULES_FOR_MIC_ARRAY}', '', d)} \
+"
+
+# The Pi 5 (bcm2712 kernel, full KMS):
+#  - i2c-brcmstb: the HDMI DDC buses. Without it vc4's HDMI bind defers
+#    forever, there is no DRM output, and surface-manager-daemon waits 90 s
+#    for a display at every boot. Loaded at boot, see linux-raspberrypi.
+#  - v3d: 3D; vc4 and v3d are modules on this machine.
+#  - the rest are modules that Raspberry Pi OS loads on this board.
+RPI_KERNEL_MODULES:append:raspberrypi5 = " \
+    kernel-module-cifs \
+    kernel-module-gpio-keys \
+    kernel-module-i2c-brcmstb \
+    kernel-module-libarc4 \
+    kernel-module-md4 \
+    kernel-module-pwm-fan \
+    kernel-module-raspberrypi-hwmon \
+    kernel-module-rpi-hevc-dec \
+    kernel-module-sch-fq-codel \
+    kernel-module-uio-pdrv-genirq \
+    kernel-module-v3d \
 "
 
 RPI_KERNEL_DEVICETREE_OVERLAYS:append = " \

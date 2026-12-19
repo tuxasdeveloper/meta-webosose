@@ -143,6 +143,16 @@ mountPartitions() {
 			mkdir -p /media/overlay/.upper.$i
 			mount -t overlay overlay -o lowerdir=/$i,upperdir=/media/overlay/.upper.$i,workdir=/media/overlay/.work.$i /$i
 		done
+		# systemd mounts a transient /etc/machine-id (from /run/machine-id)
+		# before this script runs, because the read-only image has an empty
+		# one. The overlay on /etc hides that mount, so /etc/machine-id reads
+		# as empty again. systemd's user database then fails every group
+		# lookup (ENOMEDIUM), and if udev loads its rules after this point it
+		# leaves the GPU, sound and input devices owned by root only: no UI
+		# and no sound. Put the transient machine ID back on top.
+		if [ ! -s /etc/machine-id ] && [ -s /run/machine-id ]; then
+			mount -o bind,ro /run/machine-id /etc/machine-id
+		fi
 	fi
 }
 
