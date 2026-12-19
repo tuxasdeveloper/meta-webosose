@@ -1,0 +1,20 @@
+Subject: [PATCH] Allow webOS shell surfaces to submit the first frame
+
+The webOS shell wrapper is ready without an xdg-shell configure event.
+Signal that the surface can submit frames once its role is installed.
+
+Upstream-Status: Pending
+
+--- a/src/ui/ozone/platform/wayland/extensions/webos/host/webos_shell_surface_wrapper.cc
++++ b/src/ui/ozone/platform/wayland/extensions/webos/host/webos_shell_surface_wrapper.cc
+@@ -141,6 +141,10 @@
+   wl_webos_shell_surface_add_listener(webos_shell_surface_.get(),
+                                       &webos_shell_surface_listener, this);
+ 
++  // This shell role is ready immediately and has no initial configure event.
++  // Ozone otherwise waits indefinitely before submitting the first buffer.
++  wayland_window_->OnSurfaceConfigureEvent();
++
+   return true;
+ }
+ 

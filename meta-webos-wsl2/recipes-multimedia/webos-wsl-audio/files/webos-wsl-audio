@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+export PULSE_SERVER=unix:/run/pulse/native
+# Use the first WSL interop socket; its name carries a PID, so do not hard-code it.
+interop_socket() {
+    for s in /run/WSL/1_interop /run/WSL/*_interop; do
+        [ -S "$s" ] && { echo "$s"; return 0; }
+    done
+    return 1
+}
+while ! grep -q ' 03 .*@palmaudio$' /proc/net/unix || ! interop_socket >/dev/null; do sleep 1; done
+WSL_INTEROP=$(interop_socket)
+export WSL_INTEROP
+if ! pactl list short sinks | grep -q '[[:space:]]pcm_output[[:space:]]'; then
+    pactl load-module module-null-sink sink_name=pcm_output rate=44100 channels=2 sink_properties=device.description=Windows
+fi
+# WSL interop forwards the monitor stream over stdin to Windows.
+cd /mnt/c/Windows
+sourcefile=$(wslpath -w /usr/share/webos-wsl-audio/Playback.cs | sed "s/'/''/g")
+parec --device=pcm_output.monitor --raw --format=s16le --rate=44100 --channels=2 --latency-msec=40 |
+    /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -Command "Add-Type -Path '$sourcefile'; [WebOSPlayback]::Play()"

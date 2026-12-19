@@ -1,0 +1,30 @@
+Subject: [PATCH] Report the Windows pcm_output monitor to webOS audio settings
+
+Upstream-Status: Inappropriate [WSL integration]
+
+--- a/src/modules/module-palm-policy.c
++++ b/src/modules/module-palm-policy.c
+@@ -4496,7 +4496,7 @@
+     {
+         char *deviceNameDetail;
+         char *deviceIcon;
+-        if (pa_streq(sink->module->name, MODULE_ALSA_SINK_NAME))
++        if (pa_streq(sink->module->name, MODULE_ALSA_SINK_NAME) || (pa_streq(sink->module->name, "module-null-sink") && pa_streq(sink->name, PCM_SINK_NAME)))
+         {
+             u->callback_deviceName = sink->name;
+             deviceNameDetail = pa_proplist_gets(sink->proplist, ALSA_CARD_NAME);
+@@ -4664,11 +4664,13 @@
+     {
+         char *deviceNameDetail;
+         char *deviceIcon;
+-        if (pa_streq(data->module->name, MODULE_ALSA_SINK_NAME))
++        if (pa_streq(data->module->name, MODULE_ALSA_SINK_NAME) || (pa_streq(data->module->name, "module-null-sink") && pa_streq(data->name, PCM_SINK_NAME)))
+         {
+             u->callback_deviceName = data->name;
+             deviceNameDetail = pa_proplist_gets(data->proplist, ALSA_CARD_NAME);
+             deviceIcon = pa_proplist_gets(data->proplist, PA_PROP_DEVICE_ICON_NAME);
++            if (!deviceIcon) deviceIcon = "audio-speakers";
++            if (pa_streq(data->module->name, "module-null-sink")) deviceNameDetail = "Windows speakers";
+             pa_log_info("deviceIcon:%s", deviceIcon);
+             pa_log_info("deviceNameDetail:%s", deviceNameDetail);
+             if (!deviceNameDetail)

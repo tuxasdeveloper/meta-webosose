@@ -1,0 +1,78 @@
+Subject: [PATCH] Fit the webOS scene and Home gesture to the WSLg window
+
+Keep the configured output as the logical canvas. Fit it to the live
+Wayland client area and anchor the Home gesture to the visible bottom.
+Use F11 to toggle fullscreen and restore a decorated window on exit.
+
+Drop the compositorGeometry config subscription: setGeometryConfig()
+resizes the window to the full screen size, which would put the bottom
+edge (and the Home gesture) back under the Windows taskbar.
+
+Upstream-Status: Inappropriate [WSLg-specific window management]
+
+--- a/base/qml/WebOSCompositorBase/Views.qml
++++ b/base/qml/WebOSCompositorBase/Views.qml
+@@ -14,7 +14,8 @@
+ //
+ // SPDX-License-Identifier: Apache-2.0
+ 
+-import QtQuick 2.4
++import QtQuick 2.15
++import QtQuick.Window 2.15
+ import WebOSCompositorBase 1.0
+ import WebOSCompositor 1.0
+ import WebOSCompositorExtended 1.0
+@@ -33,19 +34,45 @@
+         // Namely, in rotation case, the x,y offset will be ignored.
+         anchors.centerIn: rotation != 0 ? parent : undefined
+ 
+-        x: compositorWindow.outputGeometry.x
+-        y: compositorWindow.outputGeometry.y
+         width: compositorWindow.outputGeometry.width
+         height: compositorWindow.outputGeometry.height
+         rotation: compositorWindow.outputRotation
+         clip: compositorWindow.outputClip
+ 
+-        property var compositorGeometryConfig: Settings.subscribe("com.webos.service.config", "getConfigs", {"configNames":["com.webos.surfacemanager.compositorGeometry"]})
+-        onCompositorGeometryConfigChanged: {
+-            console.info("compositorGeometryConfig", compositorGeometryConfig);
+-            if (compositorGeometryConfig) {
+-                console.info("Set compositorWindow's geometryConfig to ", compositorGeometryConfig);
+-                compositorWindow.geometryConfig = compositorGeometryConfig
++        // Scale the whole scene, including its input regions, to the WSLg client.
++        // Keep the bottom edge reachable even in a tall window.
++        readonly property real fitScale: Math.min(root.width / Math.max(1, width),
++                                                 root.height / Math.max(1, height))
++        transformOrigin: Item.TopLeft
++        scale: fitScale
++        x: (root.width - width * fitScale) / 2
++        y: root.height - height * fitScale
++
++        Shortcut {
++            sequence: "F11"
++            autoRepeat: false
++            onActivated: {
++                if (compositorWindow.visibility === Window.FullScreen) {
++                    // WSLg can send a zero-sized configure on a direct
++                    // fullscreen-to-maximized transition.
++                    compositorWindow.showNormal()
++                    restoreWindow.restart()
++                } else {
++                    compositorWindow.showFullScreen()
++                }
++            }
++        }
++
++        // Resize after the Wayland shell has restored the decorated window.
++        Timer {
++            id: restoreWindow
++            interval: 200
++            running: true
++            onTriggered: {
++                if (compositorWindow.visibility === Window.Windowed) {
++                    compositorWindow.width = Math.floor(root.Screen.width * 0.85)
++                    compositorWindow.height = Math.floor(root.Screen.height * 0.85)
++                }
+             }
+         }
+ 

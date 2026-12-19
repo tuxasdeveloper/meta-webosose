@@ -1,0 +1,33 @@
+{
+  "profiles": [
+    {
+      "colorScheme": "webOS OSE",
+      "startingDirectory": "~"
+    }
+  ],
+  "schemes": [
+    {
+      "name": "webOS OSE",
+      "background": "#1A0A12",
+      "foreground": "#F2F2F2",
+      "cursorColor": "#E0247A",
+      "selectionBackground": "#7A1446",
+      "black": "#0C0C0C",
+      "red": "#E0247A",
+      "green": "#3FB950",
+      "yellow": "#D29922",
+      "blue": "#58A6FF",
+      "purple": "#BC8CFF",
+      "cyan": "#39C5CF",
+      "white": "#D0D0D0",
+      "brightBlack": "#6E7681",
+      "brightRed": "#FF5C9E",
+      "brightGreen": "#56D364",
+      "brightYellow": "#E3B341",
+      "brightBlue": "#79C0FF",
+      "brightPurple": "#D2A8FF",
+      "brightCyan": "#56D4DD",
+      "brightWhite": "#FFFFFF"
+    }
+  ]
+}
