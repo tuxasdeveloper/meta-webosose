@@ -14,7 +14,7 @@ DEPENDS = "luna-service2 libpbnjson glib-2.0 luna-prefs openssl glib-2.0-native 
 RDEPENDS:${PN} = "connman connman-client"
 
 WEBOS_VERSION = "1.1.0-50_085b6369346df4d0e6c6338b20df0a0a7ee6245f"
-PR = "r19"
+PR = "r20"
 
 inherit webos_component
 inherit webos_public_repo
@@ -34,17 +34,19 @@ PACKAGECONFIG[enable-multiple-routing-table] = "-DMULTIPLE_ROUTING_TABLE:BOOL=tr
 PACKAGECONFIG = "enable-multiple-routing-table"
 
 SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
-SRC_URI:append:raspberrypi4 = " file://blacklistcdc_ether.conf"
+# cdc_ether is loaded by webos-connman-adapter.sh once the adapter is up,
+# so USB Ethernet adapters keep stable names; keep udev from loading it first.
+SRC_URI:append:rpi = " file://blacklistcdc_ether.conf"
 
 inherit webos_systemd
 WEBOS_SYSTEMD_SERVICE = "webos-connman-adapter.service"
 WEBOS_SYSTEMD_SCRIPT = "webos-connman-adapter.sh"
 
-do_install:append:raspberrypi4 () {
+do_install:append:rpi () {
     install -d  ${D}${sysconfdir}/modprobe.d
     install -m 644 ${UNPACKDIR}/blacklistcdc_ether.conf  ${D}${sysconfdir}/modprobe.d/blacklistcdc_ether.conf
 }
 
-FILES:${PN}:append:raspberrypi4 = " ${sysconfdir}/modprobe.d/*"
+FILES:${PN}:append:rpi = " ${sysconfdir}/modprobe.d/*"
 
 SRC_URI += "file://0001-main-drop-stale-declaration-of-initialize_wifi_ls2_c.patch"

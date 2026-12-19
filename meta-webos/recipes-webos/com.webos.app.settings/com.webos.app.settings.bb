@@ -9,8 +9,8 @@ LIC_FILES_CHKSUM = " \
     file://oss-pkg-info.yaml;md5=82c76ba3ea1ed22d2b1b41add2fbdc19 \
 "
 
-WEBOS_VERSION = "1.1.0-37_48b79a6f61ba58d53feb70e0b61177e950d3b7c4"
-PR = "r7"
+WEBOS_VERSION = "1.1.0-40_d920fabdeef2ee9c4b262315fee93548c4e14692"
+PR = "r8"
 
 inherit npm
 inherit webos_component
@@ -18,9 +18,10 @@ inherit webos_enhanced_submissions
 inherit webos_enactjs_app
 inherit webos_public_repo
 
-SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
-    file://0001-package.json-balance-deep-condition.patch \
-"
+# Taken from a fork that adds Sound and System tabs and the package.json fix
+# on top of upstream 1.1.0-37
+WEBOSOSE_GIT_REPO = "git://github.com/tuxasdeveloper"
+SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
 
 # npm dependencies pinned with checksums from npm-shrinkwrap.json (npm/npmsw fetchers are disabled)
 require ${THISDIR}/${BPN}/npm-srcuri.inc

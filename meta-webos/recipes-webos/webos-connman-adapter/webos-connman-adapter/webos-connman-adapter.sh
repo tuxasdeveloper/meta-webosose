@@ -19,5 +19,8 @@
 
 if ! grep -qs qemu /etc/hostname ; then
     sleep 5
-    /sbin/modprobe cdc_ether
+    # USB Ethernet adapters are optional: a missing cdc_ether module must not
+    # fail ExecStartPost, or systemd restarts the adapter in a loop and the
+    # Wi-Fi and network status are never served
+    /sbin/modprobe -q cdc_ether || true
 fi
