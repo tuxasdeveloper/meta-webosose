@@ -1,0 +1,496 @@
+From cfe4bc04b6697b93ec4db3d0e9cc8b8782120dc1 Mon Sep 17 00:00:00 2001
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Date: Thu, 17 Dec 2026 18:00:46 +0530
+Subject: [PATCH] wayland: add a webOS shell backend
+
+luna-surfacemanager, the webOS compositor, offers wl_shell and
+wl_webos_shell but no xdg-shell, so the Wayland backend could not create
+a window there. With ENABLE_WEBOS_SHELL the backend binds both and, when
+the compositor offers them, gives the surface the wl_shell and
+wl_webos_shell roles instead of xdg-shell, as the webOS Qt platform
+plugin does. It sets the webOS window properties: appId (from
+WEBOS_APP_ID, then APP_ID as set by the application manager, then
+--app-id), _WEBOS_WINDOW_TYPE (card unless WEBOS_WINDOW_TYPE says
+otherwise), title, and displayAffinity from DISPLAY_ID. It follows the
+webOS state and close events.
+
+Compositors without wl_webos_shell keep using xdg-shell, and
+FLUTTER_WEBOS_SHELL=0 forces xdg-shell.
+
+The protocol file comes from webos-wayland-extensions through
+WEBOS_SHELL_PROTOCOL_XML.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+Upstream-Status: Pending
+---
+ CMakeLists.txt                                |   2 +
+ cmake/build.cmake                             |  13 +
+ .../window/elinux_window_wayland.cc           | 278 ++++++++++++++++--
+ .../window/elinux_window_wayland.h            |  30 ++
+ 4 files changed, 305 insertions(+), 18 deletions(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a467410..b07ef64 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -21,6 +21,8 @@ option(ENABLE_EGL_ALPHA_COMPONENT_OF_COLOR_BUFFER "Enable alpha component of the
+ option(ENABLE_VSYNC "Enable embedder vsync" OFF)
+ option(BUILD_ELINUX_SO "Build .so file of elinux embedder" OFF)
+ option(ENABLE_ELINUX_EMBEDDER_LOG "Enable logger of eLinux embedder" ON)
++option(ENABLE_WEBOS_SHELL "Wayland backend: use the webOS shell (wl_shell + wl_webos_shell) when the compositor offers it" OFF)
++set(WEBOS_SHELL_PROTOCOL_XML "" CACHE FILEPATH "Path to webos-shell.xml from webos-wayland-extensions (needed with ENABLE_WEBOS_SHELL)")
+ option(FLUTTER_RELEASE "Build Flutter Engine with release mode" OFF)
+ 
+ if(NOT BUILD_ELINUX_SO)
+diff --git a/cmake/build.cmake b/cmake/build.cmake
+index ad69502..5261f1e 100644
+--- a/cmake/build.cmake
++++ b/cmake/build.cmake
+@@ -68,6 +68,18 @@ else()
+     CODE_FILE "${_wayland_protocols_src_dir}/xdg-decoration-unstable-v1-protocol.c"
+     HEADER_FILE "${_wayland_protocols_src_dir}/xdg-decoration-unstable-v1-protocol.h")
+ 
++  if(ENABLE_WEBOS_SHELL)
++    if(NOT EXISTS "${WEBOS_SHELL_PROTOCOL_XML}")
++      message(FATAL_ERROR "ENABLE_WEBOS_SHELL needs WEBOS_SHELL_PROTOCOL_XML (webos-shell.xml)")
++    endif()
++    generate_wayland_client_protocol(
++      PROTOCOL_FILE "${WEBOS_SHELL_PROTOCOL_XML}"
++      CODE_FILE "${_wayland_protocols_src_dir}/webos-shell-protocol.c"
++      HEADER_FILE "${_wayland_protocols_src_dir}/webos-shell-client-protocol.h")
++    add_definitions(-DENABLE_WEBOS_SHELL)
++    set(WEBOS_SHELL_SRC "${_wayland_protocols_src_dir}/webos-shell-protocol.c")
++  endif()
++
+   add_definitions(-DFLUTTER_TARGET_BACKEND_WAYLAND)
+   add_definitions(-DDISPLAY_BACKEND_TYPE_WAYLAND)
+   set(DISPLAY_BACKEND_SRC
+@@ -76,6 +88,7 @@ else()
+     "${_wayland_protocols_src_dir}/text-input-unstable-v3-protocol.c"
+     "${_wayland_protocols_src_dir}/presentation-time-protocol.c"
+     "${_wayland_protocols_src_dir}/xdg-decoration-unstable-v1-protocol.c"
++    ${WEBOS_SHELL_SRC}
+     "src/flutter/shell/platform/linux_embedded/window/elinux_window_wayland.cc"
+     "src/flutter/shell/platform/linux_embedded/window/native_window_wayland.cc"
+     "src/flutter/shell/platform/linux_embedded/window/native_window_wayland_decoration.cc"
+diff --git a/src/flutter/shell/platform/linux_embedded/window/elinux_window_wayland.cc b/src/flutter/shell/platform/linux_embedded/window/elinux_window_wayland.cc
+index 6c1df9d..5f0b36a 100644
+--- a/src/flutter/shell/platform/linux_embedded/window/elinux_window_wayland.cc
++++ b/src/flutter/shell/platform/linux_embedded/window/elinux_window_wayland.cc
+@@ -11,6 +11,8 @@
+ #include <xkbcommon/xkbcommon-keysyms.h>
+ 
+ #include <algorithm>
++#include <cstdlib>
++#include <cstring>
+ #include <cassert>
+ #include <cmath>
+ #include <codecvt>
+@@ -152,6 +154,101 @@ const xdg_toplevel_listener ELinuxWindowWayland::kXdgToplevelListener = {
+           self->running_ = false;
+         }};
+ 
++#if defined(ENABLE_WEBOS_SHELL)
++const wl_shell_surface_listener ELinuxWindowWayland::kWlShellSurfaceListener =
++    {
++        .ping =
++            [](void* data, wl_shell_surface* wl_shell_surface,
++               uint32_t serial) {
++              ELINUX_LOG(TRACE) << "wl_shell_surface_listener.ping";
++              wl_shell_surface_pong(wl_shell_surface, serial);
++            },
++        .configure =
++            [](void* data, wl_shell_surface* wl_shell_surface, uint32_t edges,
++               int32_t width, int32_t height) {
++              ELINUX_LOG(TRACE) << "wl_shell_surface_listener.configure: "
++                                << width << ", " << height;
++
++              auto self = reinterpret_cast<ELinuxWindowWayland*>(data);
++              if (self->current_rotation_ == 90 ||
++                  self->current_rotation_ == 270) {
++                std::swap(width, height);
++              }
++              int32_t width_dip = width / self->current_scale_;
++              int32_t height_dip = height / self->current_scale_;
++              if (!width_dip || !height_dip ||
++                  (self->view_properties_.width == width_dip &&
++                   self->view_properties_.height == height_dip)) {
++                return;
++              }
++              self->view_properties_.width = width_dip;
++              self->view_properties_.height = height_dip;
++              self->request_redraw_ = true;
++            },
++        .popup_done =
++            [](void* data, wl_shell_surface* wl_shell_surface) {
++              ELINUX_LOG(TRACE) << "wl_shell_surface_listener.popup_done";
++            },
++};
++
++const wl_webos_shell_surface_listener
++    ELinuxWindowWayland::kWlWebOSShellSurfaceListener = {
++        .state_changed =
++            [](void* data, wl_webos_shell_surface* surface, uint32_t state) {
++              ELINUX_LOG(INFO) << "webOS shell surface state: " << state;
++
++              auto self = reinterpret_cast<ELinuxWindowWayland*>(data);
++              self->webos_state_ = state;
++              if ((state == WL_WEBOS_SHELL_SURFACE_STATE_FULLSCREEN ||
++                   state == WL_WEBOS_SHELL_SURFACE_STATE_MAXIMIZED) &&
++                  self->display_max_width_ > 0 &&
++                  self->display_max_height_ > 0) {
++                int32_t width_dip =
++                    self->display_max_width_ / self->current_scale_;
++                int32_t height_dip =
++                    self->display_max_height_ / self->current_scale_;
++                if (self->view_properties_.width != width_dip ||
++                    self->view_properties_.height != height_dip) {
++                  self->view_properties_.width = width_dip;
++                  self->view_properties_.height = height_dip;
++                }
++              }
++              // Redraw on every state change so that the app paints a frame
++              // when it comes back from the minimized state.
++              self->request_redraw_ = true;
++            },
++        .position_changed =
++            [](void* data, wl_webos_shell_surface* surface, int32_t x,
++               int32_t y) {
++              ELINUX_LOG(TRACE) << "webOS shell surface position: " << x
++                                << ", " << y;
++            },
++        .close =
++            [](void* data, wl_webos_shell_surface* surface) {
++              ELINUX_LOG(INFO) << "webOS shell surface close request";
++
++              auto self = reinterpret_cast<ELinuxWindowWayland*>(data);
++              self->running_ = false;
++            },
++        .exposed =
++            [](void* data, wl_webos_shell_surface* surface,
++               wl_array* rectangles) {
++              ELINUX_LOG(TRACE) << "webOS shell surface exposed";
++            },
++        .state_about_to_change =
++            [](void* data, wl_webos_shell_surface* surface, uint32_t state) {
++              ELINUX_LOG(TRACE)
++                  << "webOS shell surface state about to change: " << state;
++            },
++        .addon_status_changed =
++            [](void* data, wl_webos_shell_surface* surface,
++               uint32_t addon_status) {
++              ELINUX_LOG(TRACE)
++                  << "webOS shell surface add-on status: " << addon_status;
++            },
++};
++#endif  // defined(ENABLE_WEBOS_SHELL)
++
+ const wl_surface_listener ELinuxWindowWayland::kWlSurfaceListener = {
+     .enter =
+         [](void* data, wl_surface* wl_surface, wl_output* output) {
+@@ -1268,6 +1365,18 @@ ELinuxWindowWayland::~ELinuxWindowWayland() {
+     xdg_wm_base_ = nullptr;
+   }
+ 
++#if defined(ENABLE_WEBOS_SHELL)
++  if (wl_webos_shell_) {
++    wl_webos_shell_destroy(wl_webos_shell_);
++    wl_webos_shell_ = nullptr;
++  }
++
++  if (wl_shell_) {
++    wl_shell_destroy(wl_shell_);
++    wl_shell_ = nullptr;
++  }
++#endif
++
+   if (wl_compositor_) {
+     wl_compositor_destroy(wl_compositor_);
+     wl_compositor_ = nullptr;
+@@ -1393,7 +1502,12 @@ bool ELinuxWindowWayland::CreateRenderSurface(int32_t width_px,
+     return false;
+   }
+ 
+-  if (!xdg_wm_base_) {
++  bool use_webos_shell = false;
++#if defined(ENABLE_WEBOS_SHELL)
++  use_webos_shell = UseWebOSShell();
++#endif
++
++  if (!use_webos_shell && !xdg_wm_base_) {
+     ELINUX_LOG(ERROR) << "Xdg-shell is invalid";
+     return false;
+   }
+@@ -1431,22 +1545,30 @@ bool ELinuxWindowWayland::CreateRenderSurface(int32_t width_px,
+ 
+   wl_surface_add_listener(native_window_->Surface(), &kWlSurfaceListener, this);
+ 
+-  xdg_surface_ =
+-      xdg_wm_base_get_xdg_surface(xdg_wm_base_, native_window_->Surface());
+-  if (!xdg_surface_) {
+-    ELINUX_LOG(ERROR) << "Failed to get the xdg surface.";
+-    return false;
+-  }
+-  xdg_surface_add_listener(xdg_surface_, &kXdgSurfaceListener, this);
++  if (use_webos_shell) {
++#if defined(ENABLE_WEBOS_SHELL)
++    if (!CreateWebOSShellSurface()) {
++      return false;
++    }
++#endif
++  } else {
++    xdg_surface_ =
++        xdg_wm_base_get_xdg_surface(xdg_wm_base_, native_window_->Surface());
++    if (!xdg_surface_) {
++      ELINUX_LOG(ERROR) << "Failed to get the xdg surface.";
++      return false;
++    }
++    xdg_surface_add_listener(xdg_surface_, &kXdgSurfaceListener, this);
+ 
+-  xdg_toplevel_ = xdg_surface_get_toplevel(xdg_surface_);
+-  if (view_properties_.title != nullptr) {
+-    xdg_toplevel_set_title(xdg_toplevel_, view_properties_.title);
+-  }
+-  if (view_properties_.app_id != nullptr) {
+-    xdg_toplevel_set_app_id(xdg_toplevel_, view_properties_.app_id);
++    xdg_toplevel_ = xdg_surface_get_toplevel(xdg_surface_);
++    if (view_properties_.title != nullptr) {
++      xdg_toplevel_set_title(xdg_toplevel_, view_properties_.title);
++    }
++    if (view_properties_.app_id != nullptr) {
++      xdg_toplevel_set_app_id(xdg_toplevel_, view_properties_.app_id);
++    }
++    xdg_toplevel_add_listener(xdg_toplevel_, &kXdgToplevelListener, this);
+   }
+-  xdg_toplevel_add_listener(xdg_toplevel_, &kXdgToplevelListener, this);
+   wl_surface_set_buffer_scale(native_window_->Surface(), current_scale_);
+ 
+   {
+@@ -1461,11 +1583,13 @@ bool ELinuxWindowWayland::CreateRenderSurface(int32_t width_px,
+     }
+   }
+ 
+-  if (view_properties_.view_mode == FlutterDesktopViewMode::kFullscreen) {
++  if (!use_webos_shell &&
++      view_properties_.view_mode == FlutterDesktopViewMode::kFullscreen) {
+     xdg_toplevel_set_fullscreen(xdg_toplevel_, NULL);
+   }
+ 
+-  wait_for_configure_ = true;
++  // The webOS shell has no configure handshake to wait for.
++  wait_for_configure_ = !use_webos_shell;
+   wl_surface_commit(native_window_->Surface());
+ 
+   render_surface_ = std::make_unique<SurfaceGl>(std::make_unique<ContextEgl>(
+@@ -1473,7 +1597,8 @@ bool ELinuxWindowWayland::CreateRenderSurface(int32_t width_px,
+       enable_impeller));
+   render_surface_->SetNativeWindow(native_window_.get());
+ 
+-  if (view_properties_.use_window_decoration) {
++  // webOS draws no window decorations: apps are full-screen cards.
++  if (view_properties_.use_window_decoration && !use_webos_shell) {
+     if (zxdg_decoration_manager_v1_) {
+       ELINUX_LOG(INFO) << "Use server-side xdg-decoration mode";
+       zxdg_toplevel_decoration_v1_ =
+@@ -1519,6 +1644,12 @@ void ELinuxWindowWayland::DestroyRenderSurface() {
+     window_decorations_ = nullptr;
+   }
+   render_surface_ = nullptr;
++
++#if defined(ENABLE_WEBOS_SHELL)
++  // The shell surfaces must go before the wl_surface they belong to.
++  DestroyWebOSShellSurface();
++#endif
++
+   native_window_ = nullptr;
+ 
+   if (xdg_surface_) {
+@@ -1666,6 +1797,22 @@ void ELinuxWindowWayland::WlRegistryHandler(wl_registry* wl_registry,
+         wl_registry, name, &wl_subcompositor_interface, kMaxVersion));
+   }
+ 
++#if defined(ENABLE_WEBOS_SHELL)
++  if (!strcmp(interface, wl_shell_interface.name)) {
++    wl_shell_ = static_cast<decltype(wl_shell_)>(
++        wl_registry_bind(wl_registry, name, &wl_shell_interface, 1));
++    return;
++  }
++
++  if (!strcmp(interface, wl_webos_shell_interface.name)) {
++    constexpr uint32_t kMaxWebOSShellVersion = 2;
++    wl_webos_shell_ = static_cast<decltype(wl_webos_shell_)>(
++        wl_registry_bind(wl_registry, name, &wl_webos_shell_interface,
++                         std::min(kMaxWebOSShellVersion, version)));
++    return;
++  }
++#endif
++
+   if (!strcmp(interface, xdg_wm_base_interface.name)) {
+     constexpr uint32_t kMaxVersion = 3;
+     xdg_wm_base_ = static_cast<decltype(xdg_wm_base_)>(
+@@ -2008,4 +2155,99 @@ uint32_t ELinuxWindowWayland::WindowDecorationsPhysicalHeight() const {
+   return window_decorations_->Height() * current_scale_;
+ }
+ 
++#if defined(ENABLE_WEBOS_SHELL)
++bool ELinuxWindowWayland::UseWebOSShell() const {
++  if (!wl_shell_ || !wl_webos_shell_) {
++    return false;
++  }
++  const char* env = std::getenv("FLUTTER_WEBOS_SHELL");
++  if (env && !strcmp(env, "0")) {
++    ELINUX_LOG(INFO) << "webOS shell disabled by FLUTTER_WEBOS_SHELL=0";
++    return false;
++  }
++  return true;
++}
++
++bool ELinuxWindowWayland::CreateWebOSShellSurface() {
++  ELINUX_LOG(INFO) << "Use the webOS shell";
++
++  auto* surface = native_window_->Surface();
++
++  // luna-surfacemanager needs both roles: wl_shell_surface makes the surface
++  // a top-level window, and wl_webos_shell_surface carries the webOS state
++  // and properties. The webOS Qt platform plugin does the same.
++  wl_shell_surface_ = wl_shell_get_shell_surface(wl_shell_, surface);
++  if (!wl_shell_surface_) {
++    ELINUX_LOG(ERROR) << "Failed to get the wl_shell surface.";
++    return false;
++  }
++  wl_shell_surface_add_listener(wl_shell_surface_, &kWlShellSurfaceListener,
++                                this);
++  wl_shell_surface_set_toplevel(wl_shell_surface_);
++
++  wl_webos_shell_surface_ =
++      wl_webos_shell_get_shell_surface(wl_webos_shell_, surface);
++  if (!wl_webos_shell_surface_) {
++    ELINUX_LOG(ERROR) << "Failed to get the webOS shell surface.";
++    return false;
++  }
++  wl_webos_shell_surface_add_listener(wl_webos_shell_surface_,
++                                      &kWlWebOSShellSurfaceListener, this);
++
++  // The app id links the window to the app that the application manager
++  // (SAM) launched. SAM puts it in APP_ID for native apps; WEBOS_APP_ID
++  // overrides that, and --app-id is the fallback.
++  const char* app_id = std::getenv("WEBOS_APP_ID");
++  if (!app_id || !*app_id) {
++    app_id = std::getenv("APP_ID");
++  }
++  if (!app_id || !*app_id) {
++    app_id = view_properties_.app_id;
++  }
++  if (app_id && *app_id) {
++    wl_webos_shell_surface_set_property(wl_webos_shell_surface_, "appId",
++                                        app_id);
++  } else {
++    ELINUX_LOG(WARNING) << "No webOS app id: set WEBOS_APP_ID or --app-id";
++  }
++
++  const char* window_type = std::getenv("WEBOS_WINDOW_TYPE");
++  wl_webos_shell_surface_set_property(
++      wl_webos_shell_surface_, "_WEBOS_WINDOW_TYPE",
++      (window_type && *window_type) ? window_type
++                                    : "_WEBOS_WINDOW_TYPE_CARD");
++
++  if (view_properties_.title != nullptr) {
++    wl_webos_shell_surface_set_property(wl_webos_shell_surface_, "title",
++                                        view_properties_.title);
++  }
++
++  // SAM passes the display to use in DISPLAY_ID, as for webOS Qt apps.
++  const char* display_id = std::getenv("DISPLAY_ID");
++  if (display_id && *display_id) {
++    wl_webos_shell_surface_set_property(wl_webos_shell_surface_,
++                                        "displayAffinity", display_id);
++  }
++
++  if (view_properties_.view_mode == FlutterDesktopViewMode::kFullscreen) {
++    wl_webos_shell_surface_set_state(wl_webos_shell_surface_,
++                                     WL_WEBOS_SHELL_SURFACE_STATE_FULLSCREEN);
++  }
++
++  return true;
++}
++
++void ELinuxWindowWayland::DestroyWebOSShellSurface() {
++  if (wl_webos_shell_surface_) {
++    wl_webos_shell_surface_destroy(wl_webos_shell_surface_);
++    wl_webos_shell_surface_ = nullptr;
++  }
++
++  if (wl_shell_surface_) {
++    wl_shell_surface_destroy(wl_shell_surface_);
++    wl_shell_surface_ = nullptr;
++  }
++}
++#endif  // defined(ENABLE_WEBOS_SHELL)
++
+ }  // namespace flutter
+diff --git a/src/flutter/shell/platform/linux_embedded/window/elinux_window_wayland.h b/src/flutter/shell/platform/linux_embedded/window/elinux_window_wayland.h
+index ec8dce6..b93eebc 100644
+--- a/src/flutter/shell/platform/linux_embedded/window/elinux_window_wayland.h
++++ b/src/flutter/shell/platform/linux_embedded/window/elinux_window_wayland.h
+@@ -26,6 +26,9 @@ extern "C" {
+ #include "wayland/protocols/text-input-unstable-v3-client-protocol.h"
+ #include "wayland/protocols/xdg-decoration-unstable-v1-protocol.h"
+ #include "wayland/protocols/xdg-shell-client-protocol.h"
++#if defined(ENABLE_WEBOS_SHELL)
++#include "wayland/protocols/webos-shell-client-protocol.h"
++#endif
+ }
+ 
+ namespace flutter {
+@@ -118,6 +121,19 @@ class ELinuxWindowWayland : public ELinuxWindow, public WindowBindingHandler {
+ 
+   void CreateDecoration(int32_t width_dip, int32_t height_dip);
+ 
++#if defined(ENABLE_WEBOS_SHELL)
++  // True when the compositor offers wl_shell and wl_webos_shell (the webOS
++  // compositor, luna-surfacemanager) and the webOS shell is not disabled with
++  // FLUTTER_WEBOS_SHELL=0.
++  bool UseWebOSShell() const;
++
++  // Gives the surface the wl_shell and wl_webos_shell roles and sets the webOS
++  // window properties (app id, window type, title, display affinity).
++  bool CreateWebOSShellSurface();
++
++  void DestroyWebOSShellSurface();
++#endif
++
+   // Get window decorations height in physical pixels.
+   uint32_t WindowDecorationsPhysicalHeight() const;
+ 
+@@ -141,6 +157,10 @@ class ELinuxWindowWayland : public ELinuxWindow, public WindowBindingHandler {
+       kWpPresentationFeedbackListener;
+   static const zxdg_toplevel_decoration_v1_listener
+       kZxdgToplevelDecorationV1Listener;
++#if defined(ENABLE_WEBOS_SHELL)
++  static const wl_shell_surface_listener kWlShellSurfaceListener;
++  static const wl_webos_shell_surface_listener kWlWebOSShellSurfaceListener;
++#endif
+   static constexpr size_t kDefaultPointerSize = 24;
+ 
+   std::unique_ptr<NativeWindowWayland> native_window_;
+@@ -178,6 +198,16 @@ class ELinuxWindowWayland : public ELinuxWindow, public WindowBindingHandler {
+   xdg_surface* xdg_surface_;
+   xdg_toplevel* xdg_toplevel_;
+ 
++#if defined(ENABLE_WEBOS_SHELL)
++  // webOS shell: luna-surfacemanager offers wl_shell plus wl_webos_shell and
++  // no xdg-shell.
++  wl_shell* wl_shell_ = nullptr;
++  wl_shell_surface* wl_shell_surface_ = nullptr;
++  wl_webos_shell* wl_webos_shell_ = nullptr;
++  wl_webos_shell_surface* wl_webos_shell_surface_ = nullptr;
++  uint32_t webos_state_ = WL_WEBOS_SHELL_SURFACE_STATE_DEFAULT;
++#endif
++
+   // text-input protocol for onscreen keyboard inputs.
+   zwp_text_input_manager_v1* zwp_text_input_manager_v1_;
+   zwp_text_input_manager_v3* zwp_text_input_manager_v3_;
+-- 
+2.53.0
+
