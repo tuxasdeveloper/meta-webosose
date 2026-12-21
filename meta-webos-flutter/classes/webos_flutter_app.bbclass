@@ -57,11 +57,17 @@ do_install:append() {
     # SAM runs main with the launch parameters as one JSON argument and puts
     # the app id in APP_ID and the display in DISPLAY_ID; the embedder reads
     # both, and flutter-client does not need the JSON argument.
+    #
+    # flutter-client links against libflutter_engine.so, which meta-flutter
+    # installs in the bundle's lib directory rather than in ${libdir}, so the
+    # dynamic loader has to be told where it is.
+    bundle=${FLUTTER_INSTALL_DIR}/${FLUTTER_SDK_VERSION}/${WEBOS_FLUTTER_RUNTIME_MODE}
     launcher=${appdir}/run-flutter
     printf '#!/bin/sh\n' > ${launcher}
     printf 'export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/xdg}"\n' >> ${launcher}
+    printf 'export LD_LIBRARY_PATH="%s/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\n' "$bundle" >> ${launcher}
     printf 'exec %s/flutter-client \\\n' "${bindir}" >> ${launcher}
-    printf '    --bundle=%s \\\n' "${FLUTTER_INSTALL_DIR}/${FLUTTER_SDK_VERSION}/${WEBOS_FLUTTER_RUNTIME_MODE}" >> ${launcher}
+    printf '    --bundle=%s \\\n' "$bundle" >> ${launcher}
     printf '    --app-id=%s \\\n' "${WEBOS_FLUTTER_APP_ID}" >> ${launcher}
     printf '    --title="%s" \\\n' "${WEBOS_FLUTTER_APP_TITLE}" >> ${launcher}
     printf '    --fullscreen %s\n' "${WEBOS_FLUTTER_CLIENT_ARGS}" >> ${launcher}
