@@ -7,15 +7,15 @@ LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=86d3f3a95c324c9479bd8986968f4327"
 
 SRC_URI = "git://github.com/tuxasdeveloper/com.webos.app.home-lvgl.git;protocol=https;branch=main"
-SRCREV = "c285e4220634e59d5e8d7c8ec34a0026e83b8b5b"
+SRCREV = "fd22d81c841edfc596a6f4492a5bea659aef18da"
 
 inherit cmake pkgconfig python3native webos_lvgl_app
 
-# With the slim profile's "lvglhome" this is the system's home screen: it takes
+# With WEBOS_SLIM this is the system's home screen: it takes
 # the web app's ID, which the compositor, the application manager and the boot
 # manager refer to, and its window type. Otherwise it is an ordinary app that can
 # be installed next to the web app.
-HOME_IS_SYSTEM = "${@bb.utils.contains('WEBOS_SLIM', 'lvglhome', '1', '0', d)}"
+HOME_IS_SYSTEM = "${@'1' if bb.utils.to_boolean(d.getVar('WEBOS_SLIM'), False) else '0'}"
 
 WEBOS_LVGL_APP_ID = "${@'com.webos.app.home' if d.getVar('HOME_IS_SYSTEM') == '1' else 'com.webos.app.home.lvgl'}"
 WEBOS_LVGL_APP_TITLE = "${@'Home' if d.getVar('HOME_IS_SYSTEM') == '1' else 'Home (LVGL)'}"
