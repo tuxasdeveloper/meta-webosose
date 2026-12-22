@@ -8,6 +8,14 @@
 # in webos-local.conf.
 WEBOS_SLIM ??= "true"
 
+# What native LVGL apps, such as com.webos.app.home-lvgl, draw with:
+#
+#   WEBOS_LVGL_RENDERER = "opengles"  the GPU, or software where EGL fails.
+#   WEBOS_LVGL_RENDERER = "software"  the CPU; takes less memory.
+#
+# /etc/lvgl-webos.conf changes it on the device, also for one app.
+WEBOS_LVGL_RENDERER ??= "opengles"
+
 VIRTUAL-RUNTIME_com.webos.app.home = "${@'com.webos.app.home-lvgl' if bb.utils.to_boolean(d.getVar('WEBOS_SLIM'), False) else 'com.webos.app.home'}"
 
 # No GTK: the webOS UI does not use it. gtk+3, librsvg and the GTK icon themes
