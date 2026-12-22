@@ -1,6 +1,6 @@
-# LVGL as a shared library for webOS apps: no display driver, since
-# lvgl-webos has its own for luna-surfacemanager, PNG app icons read from the file
-# system, and the C library allocator.
+# LVGL as a shared library for webOS apps: the OpenGL ES renderer, which
+# lvgl-webos puts on its own window for luna-surfacemanager, PNG app icons read
+# from the file system, and the C library allocator.
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
 

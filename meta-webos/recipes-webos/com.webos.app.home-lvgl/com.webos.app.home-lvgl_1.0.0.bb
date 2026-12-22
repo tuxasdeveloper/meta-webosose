@@ -7,7 +7,7 @@ LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=86d3f3a95c324c9479bd8986968f4327"
 
 SRC_URI = "git://github.com/tuxasdeveloper/com.webos.app.home-lvgl.git;protocol=https;branch=main"
-SRCREV = "5610a7900f5b8d06c9f2bef6e9a8704363167a41"
+SRCREV = "b94ab8d8e1fdfd50c0bf4f4728ec7fbcc2d3c901"
 
 inherit cmake pkgconfig python3native webos_lvgl_app
 
