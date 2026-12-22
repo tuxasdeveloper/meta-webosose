@@ -1,0 +1,173 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] palm-policy: play to IEC958-only devices through ALSA's PCM
+
+palm-policy loads module-alsa-sink with device=hw:card,device. Some
+devices take no linear sample format, only IEC958 subframes: the HDMI
+outputs of vc4 (Raspberry Pi 4 and 5) are one. module-alsa-sink loads
+for them through its plug:hw: fallback, but it reopens the device on
+resume with automatic format conversion turned off, so every stream
+fails with "Failed to set hardware parameters: Operation not permitted"
+and nothing plays. Web video then stays at its first frame, because its
+audio never starts.
+
+ALSA's configuration for such a card (cards/<driver>.conf) defines the
+hdmi or iec958 PCM that converts to IEC958 subframes. Before loading a
+sink, check the sample formats hw:card,device takes. If it takes one
+that module-alsa-sink writes, use it as before. If it takes only IEC958
+subframes, use hdmi:CARD=card,DEV=device, or failing that iec958:, as
+long as that PCM plays to the same card and device and takes a format
+module-alsa-sink writes. Devices that take linear formats, and devices
+that cannot be opened at the time, keep hw:card,device.
+
+This is done for the internal and USB output sinks. Capture sources
+keep hw:card,device.
+
+Upstream-Status: Pending
+---
+--- a/src/modules/module-palm-policy.c
++++ b/src/modules/module-palm-policy.c
+@@ -559,6 +559,119 @@
+     }
+ }
+ 
++/* Flags module-alsa-sink opens and reopens (on resume) a device with. */
++#define ALSA_SINK_OPEN_FLAGS (SND_PCM_NONBLOCK | SND_PCM_NO_AUTO_RESAMPLE | \
++                              SND_PCM_NO_AUTO_CHANNELS | SND_PCM_NO_AUTO_FORMAT)
++
++/* Sample formats module-alsa-sink can write. */
++static const snd_pcm_format_t alsa_sink_formats[] = {
++    SND_PCM_FORMAT_S16_LE, SND_PCM_FORMAT_S16_BE,
++    SND_PCM_FORMAT_S24_LE, SND_PCM_FORMAT_S24_BE,
++    SND_PCM_FORMAT_S24_3LE, SND_PCM_FORMAT_S24_3BE,
++    SND_PCM_FORMAT_S32_LE, SND_PCM_FORMAT_S32_BE,
++    SND_PCM_FORMAT_FLOAT_LE, SND_PCM_FORMAT_FLOAT_BE,
++    SND_PCM_FORMAT_U8, SND_PCM_FORMAT_A_LAW, SND_PCM_FORMAT_MU_LAW,
++};
++
++/* Open the ALSA PCM name for playback as module-alsa-sink does and report
++ * whether it plays to card,device and takes a sample format module-alsa-sink
++ * can write. Returns 1 if it does, 0 if it does not, and a negative error
++ * code if it cannot be opened or queried. If iec958_only is not NULL, it is
++ * set to whether the only formats the PCM takes are IEC958 subframes. */
++static int alsa_playback_pcm_usable(const char *name, int card, int device, bool *iec958_only)
++{
++    snd_pcm_t *pcm;
++    snd_pcm_info_t *info;
++    snd_pcm_hw_params_t *hwparams;
++    snd_pcm_format_mask_t *mask;
++    int err;
++    size_t i;
++
++    if (iec958_only)
++        *iec958_only = false;
++
++    if ((err = snd_pcm_open(&pcm, name, SND_PCM_STREAM_PLAYBACK, ALSA_SINK_OPEN_FLAGS)) < 0)
++        return err;
++
++    snd_pcm_info_alloca(&info);
++    snd_pcm_hw_params_alloca(&hwparams);
++    snd_pcm_format_mask_alloca(&mask);
++
++    if ((err = snd_pcm_info(pcm, info)) < 0 || (err = snd_pcm_hw_params_any(pcm, hwparams)) < 0)
++        goto out;
++
++    err = 0;
++    if (snd_pcm_info_get_card(info) != card || snd_pcm_info_get_device(info) != (unsigned int)device)
++        goto out;
++
++    for (i = 0; i < sizeof(alsa_sink_formats) / sizeof(alsa_sink_formats[0]); i++)
++    {
++        if (snd_pcm_hw_params_test_format(pcm, hwparams, alsa_sink_formats[i]) == 0)
++        {
++            err = 1;
++            goto out;
++        }
++    }
++
++    if (iec958_only)
++    {
++        snd_pcm_hw_params_get_format_mask(hwparams, mask);
++        snd_pcm_format_mask_reset(mask, SND_PCM_FORMAT_IEC958_SUBFRAME_LE);
++        snd_pcm_format_mask_reset(mask, SND_PCM_FORMAT_IEC958_SUBFRAME_BE);
++        *iec958_only = snd_pcm_format_mask_empty(mask);
++    }
++
++out:
++    snd_pcm_close(pcm);
++    return err;
++}
++
++/* The ALSA device module-alsa-sink is to play to card,device with.
++ *
++ * This is hw:card,device for any device that takes a sample format
++ * module-alsa-sink writes, which is the usual case. Some devices take only
++ * IEC958 subframes, such as the HDMI outputs of vc4 (Raspberry Pi). Opened
++ * as hw: (or plug:hw:, which is what module-alsa-sink falls back to), they
++ * fail to play: module-alsa-sink reopens the device on resume with automatic
++ * format conversion turned off. ALSA's configuration for such a card
++ * (cards/<driver>.conf) defines the hdmi or iec958 PCM that converts to
++ * IEC958 subframes, so use that one, provided it plays to the same device.
++ *
++ * Free the result with pa_xfree(). */
++static char *alsa_playback_device(int card, int device)
++{
++    static const char *const iec958_pcms[] = { "hdmi", "iec958" };
++    char *hw = pa_sprintf_malloc("hw:%d,%d", card, device);
++    bool iec958_only;
++    size_t i;
++    int err;
++
++    err = alsa_playback_pcm_usable(hw, card, device, &iec958_only);
++    if (err < 0)
++    {
++        pa_log_info("Cannot check the sample formats %s takes (%s), using it", hw, snd_strerror(err));
++        return hw;
++    }
++    if (err == 1 || !iec958_only)
++        return hw;
++
++    for (i = 0; i < sizeof(iec958_pcms) / sizeof(iec958_pcms[0]); i++)
++    {
++        char *name = pa_sprintf_malloc("%s:CARD=%d,DEV=%d", iec958_pcms[i], card, device);
++
++        if (alsa_playback_pcm_usable(name, card, device, NULL) == 1)
++        {
++            pa_log_info("%s takes only IEC958 subframes, using %s", hw, name);
++            pa_xfree(hw);
++            return name;
++        }
++        pa_xfree(name);
++    }
++
++    pa_log_warn("%s takes only IEC958 subframes and ALSA has no hdmi or iec958 PCM for it", hw);
++    return hw;
++}
++
+ bool detect_usb_device(struct userdata *u, bool isOutput, int cardNumber, int deviceNumber, bool status)
+ {
+     pa_assert(u);
+@@ -584,8 +697,11 @@
+         }
+ 
+         char *args = NULL;
+-        args = pa_sprintf_malloc("device=hw:%d,%d mmap=0 %s=%s%d fragment_size=4096 tsched=0",
+-                                 cardNumber, deviceNumber, isOutput ? "sink_name" : "source_name", mdi->baseName, (index));
++        char *device = isOutput ? alsa_playback_device(cardNumber, deviceNumber)
++                                : pa_sprintf_malloc("hw:%d,%d", cardNumber, deviceNumber);
++        args = pa_sprintf_malloc("device=%s mmap=0 %s=%s%d fragment_size=4096 tsched=0",
++                                 device, isOutput ? "sink_name" : "source_name", mdi->baseName, (index));
++        pa_xfree(device);
+ 
+         if (args)
+         {
+@@ -1901,7 +2017,9 @@
+                 snd_card_get_name(soundcardNo, &(deviceList->cardNameDetail));
+                 pa_log_info("lineout %s:%s - %d", deviceList->cardName, deviceList->cardNameDetail, strlen(deviceList->cardName));
+ 
+-                args = pa_sprintf_malloc("device=hw:%d,%d mmap=0 sink_name=%s fragment_size=4096 tsched=0", soundcardNo, deviceNo, u->deviceName);
++                char *device = alsa_playback_device(soundcardNo, deviceNo);
++                args = pa_sprintf_malloc("device=%s mmap=0 sink_name=%s fragment_size=4096 tsched=0", device, u->deviceName);
++                pa_xfree(device);
+                 pa_module_load(&deviceList->alsaModule, u->core, "module-alsa-sink", args);
+                 if (args)
+                     pa_xfree(args);

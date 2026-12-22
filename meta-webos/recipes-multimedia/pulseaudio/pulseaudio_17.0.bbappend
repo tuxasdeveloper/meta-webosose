@@ -17,13 +17,16 @@ DEPENDS += "pmloglib tensorflow-lite flatbuffers webrtc-audio-processing-1 libpb
 # copied from a checkout of it (listed in webos-only-files.txt).
 # pulseaudio-webos 15.0-60
 PULSEAUDIO_WEBOS_REV = "81ec280919531a3a1bd4657b4d474ee826485ec7"
-EXTENDPRAUTO:append = "webos1"
+EXTENDPRAUTO:append = "webos2"
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
+# 0002 patches module-palm-policy.c, one of the files copied in by
+# do_unpack:append below; do_patch runs after that.
 SRC_URI = "http://www.freedesktop.org/software/pulseaudio/releases/${BP}.tar.xz \
     git://github.com/webosose/pulseaudio-webos.git;protocol=https;branch=master;name=webos;destsuffix=pulseaudio-webos \
     file://webos-only-files.txt \
     file://0001-webOS-changes-for-PulseAudio-17.0.patch \
+    file://0002-palm-policy-play-to-IEC958-only-devices-through-ALSA.patch \
 "
 SRCREV_webos = "${PULSEAUDIO_WEBOS_REV}"
 SRCREV_FORMAT = "webos"
