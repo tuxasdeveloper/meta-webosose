@@ -11,7 +11,7 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=86d3f3a95c324c9479bd8986968f4327"
 DEPENDS = "lvgl glib-2.0 luna-service2 libpbnjson wayland wayland-native webos-wayland-extensions wayland-protocols libxkbcommon"
 
 SRC_URI = "git://github.com/tuxasdeveloper/lvgl-webos.git;protocol=https;branch=main"
-SRCREV = "52f1d75980bd04764db33718fd249df76fa6e2b9"
+SRCREV = "bae4e58f6cf16f2f1b982cb8a4d223b26aa830c6"
 
 inherit cmake pkgconfig
 
