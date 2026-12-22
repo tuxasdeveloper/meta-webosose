@@ -3,21 +3,15 @@
 SUMMARY = "LVGL application support for webOS"
 DESCRIPTION = "Window and webOS shell setup, lifecycle, Luna calls, the list \
 of launch points and widgets for native LVGL apps."
+HOMEPAGE = "https://github.com/tuxasdeveloper/lvgl-webos"
 SECTION = "webos/libs"
 LICENSE = "Apache-2.0"
-LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
+LIC_FILES_CHKSUM = "file://LICENSE;md5=86d3f3a95c324c9479bd8986968f4327"
 
 DEPENDS = "lvgl glib-2.0 luna-service2 libpbnjson wayland wayland-native webos-wayland-extensions wayland-protocols libxkbcommon"
 
-SRC_URI = " \
-    file://CMakeLists.txt \
-    file://default-icon.png \
-    file://lvgl-webos.pc.in \
-    file://include \
-    file://src \
-"
-
-S = "${UNPACKDIR}"
+SRC_URI = "git://github.com/tuxasdeveloper/lvgl-webos.git;protocol=https;branch=main"
+SRCREV = "60aa0e2d123c492247e598f51565aa83e428cb56"
 
 inherit cmake pkgconfig
 
