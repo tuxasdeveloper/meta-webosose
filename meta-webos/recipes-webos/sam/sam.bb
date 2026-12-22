@@ -17,7 +17,7 @@ RDEPENDS:${PN} += "${VIRTUAL-RUNTIME_webos-customization}"
 VIRTUAL-RUNTIME_webos-customization ?= ""
 
 WEBOS_VERSION = "2.0.0-77_7afc802ab0499a7f84e64f3f142b26682d996878"
-PR = "r31"
+PR = "r32"
 
 inherit webos_component
 inherit webos_cmake
@@ -29,6 +29,7 @@ inherit webos_public_repo
 
 SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
     file://0001-CMakeLists.txt-replace-std-gnu-0x-with-std-c-17-for-.patch \
+    file://0002-Send-the-launch-points-to-subscribers-after-startup.patch \
 "
 
 inherit webos_systemd

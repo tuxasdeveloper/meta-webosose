@@ -1,0 +1,30 @@
+From 0e44df4ef14d6f43a6a65586f6c76a6d8320d628 Mon Sep 17 00:00:00 2001
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Date: Tue, 22 Dec 2026 18:04:20 +0530
+Subject: [PATCH] Send the launch points to subscribers after startup
+
+Upstream-Status: Pending
+
+While it starts, listLaunchPoints replies without launchPoints, and
+subscribers get the list with a post once startup is done. That post built
+the list but left it out of the payload, so an app that subscribed early,
+such as the home screen, never learned of any app.
+---
+ src/bus/service/ApplicationManager.cpp | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/bus/service/ApplicationManager.cpp b/src/bus/service/ApplicationManager.cpp
+index 53fbf7a..45a1a30 100644
+--- a/src/bus/service/ApplicationManager.cpp
++++ b/src/bus/service/ApplicationManager.cpp
+@@ -953,6 +953,7 @@ void ApplicationManager::postListLaunchPoints(LaunchPointPtr launchPoint, string
+     } else {
+         pbnjson::JValue launchPoints = pbnjson::Array();
+         LaunchPointList::getInstance().toJson(launchPoints);
++        subscriptionPayload.put("launchPoints", launchPoints);
+     }
+ 
+     subscriptionPayload.put("subscribed", true);
+-- 
+2.53.0
+
