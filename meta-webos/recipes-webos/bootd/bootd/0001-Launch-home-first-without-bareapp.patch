@@ -1,0 +1,42 @@
+From f1e36519d0a603ed026c4ccdefad849abbc31890 Mon Sep 17 00:00:00 2001
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Date: Tue, 22 Dec 2026 15:51:23 +0530
+Subject: [PATCH] Launch home first, without bareapp
+
+Upstream-Status: Pending
+
+bareapp was the backdrop behind home. The compositor now shows home
+whenever no app is open, so nothing needs it.
+
+Don't wait for the first app either. Home is a system UI window, which the
+Application Manager does not report as the foreground app, so the wait
+would always run into its 5 s timeout.
+---
+ src/bootd/sequencer/DefaultBootSequencer.cpp | 8 +-------
+ 1 file changed, 1 insertion(+), 7 deletions(-)
+
+diff --git a/src/bootd/sequencer/DefaultBootSequencer.cpp b/src/bootd/sequencer/DefaultBootSequencer.cpp
+index 3c35cff..beba3fa 100644
+--- a/src/bootd/sequencer/DefaultBootSequencer.cpp
++++ b/src/bootd/sequencer/DefaultBootSequencer.cpp
+@@ -47,16 +47,10 @@ void DefaultBootSequencer::doBoot()
+     g_Logger.debugLog(Logger::MSGID_BOOTSEQUENCER, "Display device count : (%d)", displayCnt);
+ 
+     if (displayCnt == 2) {
+-        // Launch home on display0 and launch bareapp on display1
+-        launchTargetApp("bareapp", true, false, 0);
+-        launchTargetApp("bareapp", true, false, 1);
+-        DynamicEventDB::instance()->waitEvent(m_mainLoop, DynamicEventDB::EVENT_FIRSTAPP_LAUNCHED, EventCoreTimeout::EventCoreTimeout_Min);
++        // Launch home on both displays
+         launchTargetApp("com.webos.app.home", true, true, 0); // launchedHidden : false , keepAlive : true
+         launchTargetApp("com.webos.app.home", true, true, 1); // launchedHidden : false , keepAlive : true
+     } else {
+-        // Always launch firstapp (bareapp) first
+-        launchTargetApp("bareapp", true, false);
+-        DynamicEventDB::instance()->waitEvent(m_mainLoop, DynamicEventDB::EVENT_FIRSTAPP_LAUNCHED, EventCoreTimeout::EventCoreTimeout_Min);
+         launchTargetApp("com.webos.app.home", true, true); // launchedHidden : false , keepAlive : true
+     }
+ 
+-- 
+2.53.0
+
