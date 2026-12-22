@@ -1,11 +1,7 @@
-EXTENDPRAUTO:append:rpi = "webosrpi1"
-
-# Keep the output at one sample rate. When a stream at another rate arrives
-# while the sink is idle, PulseAudio switches the sink to the alternate rate
-# (48000). With HDMI audio from vc4 (vc4-kms-v3d) the sink then cannot be
-# reopened ("Failed to set hardware parameters: Operation not permitted"),
-# and video playback stalls because its audio never starts.
-do_install:append:rpi() {
-    sed -i 's/^; alternate-sample-rate = 48000$/alternate-sample-rate = 44100/' ${D}${sysconfdir}/pulse/daemon.conf
-    grep -q '^alternate-sample-rate = 44100$' ${D}${sysconfdir}/pulse/daemon.conf || bbfatal "alternate-sample-rate not set in daemon.conf"
-}
+# webosrpi1 pinned alternate-sample-rate to 44100 to avoid "Failed to set
+# hardware parameters" on vc4 HDMI. The cause was the sink opening the
+# IEC958-only device as hw:, fixed in meta-webos by
+# 0002-palm-policy-play-to-IEC958-only-devices-through-ALSA.patch, so the
+# stock daemon.conf is used again. The suffix stays, bumped, so the packages
+# upgrade over the webosrpi1 ones.
+EXTENDPRAUTO:append:rpi = "webosrpi2"
