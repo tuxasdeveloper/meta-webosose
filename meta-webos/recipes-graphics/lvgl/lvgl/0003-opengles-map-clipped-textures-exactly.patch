@@ -1,0 +1,54 @@
+From 2d40b31c6d9b5335b06affe888c75e0c3b4b43aa Mon Sep 17 00:00:00 2001
+From: Vishnu Madduri <vishnu.madduri@gmail.com>
+Date: Tue, 22 Dec 2026 14:24:07 +0530
+Subject: [PATCH] fix(opengles): map clipped textures exactly
+
+The part of a texture to draw was calculated from the last pixel of the
+areas and not from its edge, which stretched a clipped texture. It was off
+by up to a pixel wherever only a part is drawn: at the seams of a widget
+with clip_corner, and in each area that is redrawn alone.
+
+Upstream-Status: Pending
+
+---
+ src/drivers/opengles/lv_opengles_driver.c | 24 +++++++++++------------
+ 1 file changed, 12 insertions(+), 12 deletions(-)
+
+diff --git a/src/drivers/opengles/lv_opengles_driver.c b/src/drivers/opengles/lv_opengles_driver.c
+index b716e996b1..2636512096 100644
+--- a/src/drivers/opengles/lv_opengles_driver.c
++++ b/src/drivers/opengles/lv_opengles_driver.c
+@@ -482,18 +482,18 @@ void lv_opengles_render(const lv_opengles_render_params_t * params)
+     ver_scale = params->v_flip ? ver_scale : -ver_scale;
+ 
+     if(params->texture != 0) {
+-        float clip_x1 = params->h_flip ? lv_opengles_map_float(params->texture_clip_area->x2, params->texture_area->x2,
+-                                                               params->texture_area->x1, 0.f, 1.f)
+-                        : lv_opengles_map_float(params->texture_clip_area->x1, params->texture_area->x1, params->texture_area->x2, 0.f, 1.f);
+-        float clip_x2 = params->h_flip ? lv_opengles_map_float(params->texture_clip_area->x1, params->texture_area->x2,
+-                                                               params->texture_area->x1, 0.f, 1.f)
+-                        : lv_opengles_map_float(params->texture_clip_area->x2, params->texture_area->x1, params->texture_area->x2, 0.f, 1.f);
+-        float clip_y1 = params->v_flip ? lv_opengles_map_float(params->texture_clip_area->y2, params->texture_area->y2,
+-                                                               params->texture_area->y1, 0.f, 1.f)
+-                        : lv_opengles_map_float(params->texture_clip_area->y1, params->texture_area->y1, params->texture_area->y2, 0.f, 1.f);
+-        float clip_y2 = params->v_flip ? lv_opengles_map_float(params->texture_clip_area->y1, params->texture_area->y2,
+-                                                               params->texture_area->y1, 0.f, 1.f)
+-                        : lv_opengles_map_float(params->texture_clip_area->y2, params->texture_area->y1, params->texture_area->y2, 0.f, 1.f);
++        /*The areas include their last pixel, so its far edge is at +1. Without that a clipped
++         *texture is stretched, and drawn up to a pixel off.*/
++        const lv_area_t * tex = params->texture_area;
++        const lv_area_t * clip = params->texture_clip_area;
++        float clip_x1 = params->h_flip ? lv_opengles_map_float(clip->x2 + 1, tex->x2 + 1, tex->x1, 0.f, 1.f)
++                        : lv_opengles_map_float(clip->x1, tex->x1, tex->x2 + 1, 0.f, 1.f);
++        float clip_x2 = params->h_flip ? lv_opengles_map_float(clip->x1, tex->x2 + 1, tex->x1, 0.f, 1.f)
++                        : lv_opengles_map_float(clip->x2 + 1, tex->x1, tex->x2 + 1, 0.f, 1.f);
++        float clip_y1 = params->v_flip ? lv_opengles_map_float(clip->y2 + 1, tex->y2 + 1, tex->y1, 0.f, 1.f)
++                        : lv_opengles_map_float(clip->y1, tex->y1, tex->y2 + 1, 0.f, 1.f);
++        float clip_y2 = params->v_flip ? lv_opengles_map_float(clip->y1, tex->y2 + 1, tex->y1, 0.f, 1.f)
++                        : lv_opengles_map_float(clip->y2 + 1, tex->y1, tex->y2 + 1, 0.f, 1.f);
+ 
+         const float positions[LV_OPENGLES_VERTEX_BUFFER_LEN] = {
+             -1.f,  1.0f, clip_x1, clip_y2,
+-- 
+2.53.0
+

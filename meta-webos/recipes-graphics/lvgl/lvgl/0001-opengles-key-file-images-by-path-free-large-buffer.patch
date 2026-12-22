@@ -1,0 +1,186 @@
+From cda10532497be7521d4c494fefaa2ac498aa1660 Mon Sep 17 00:00:00 2001
+From: Vishnu Madduri <vishnu.madduri@gmail.com>
+Date: Tue, 22 Dec 2026 14:13:10 +0530
+Subject: [PATCH] fix(opengles): key file images by path, drop textures on
+ request and free the large render buffer
+
+The texture cache compared the descriptor of an image with the pointer to
+its path. The path belongs to the widget: after it is freed, the path of
+another image can get the same address, which then showed the old picture.
+Compare the paths, of which each entry now has its own copy.
+
+lv_image_cache_drop() tells the draw units, but this one did not listen.
+Drop the textures of the image, or of all images.
+
+The buffer for software rendering grew to the largest texture, such as a
+wallpaper, and stayed that large. Free it after use when it is large.
+
+Upstream-Status: Pending
+
+---
+ src/draw/opengles/lv_draw_opengles.c | 85 ++++++++++++++++++++++++++--
+ 1 file changed, 79 insertions(+), 6 deletions(-)
+
+diff --git a/src/draw/opengles/lv_draw_opengles.c b/src/draw/opengles/lv_draw_opengles.c
+index 8c219a69c5..e59d80e72c 100644
+--- a/src/draw/opengles/lv_draw_opengles.c
++++ b/src/draw/opengles/lv_draw_opengles.c
+@@ -29,6 +29,9 @@
+ 
+ #define DRAW_UNIT_ID_OPENGLES 6
+ 
++/*A larger buffer for software rendering is freed after its use, instead of being kept for the next task*/
++#define RENDER_BUF_KEEP_SIZE (256 * 1024)
++
+ /**********************
+  *      TYPEDEFS
+  **********************/
+@@ -46,6 +49,8 @@ typedef struct {
+     int32_t w;
+     int32_t h;
+     unsigned int texture;
++    const void * img_src;           /*Image tasks only. An own copy of the path if it is a file*/
++    lv_image_src_t img_src_type;    /*`LV_IMAGE_SRC_UNKNOWN` for other tasks*/
+ } cache_data_t;
+ 
+ /**********************
+@@ -64,6 +69,10 @@ static void execute_drawing(lv_draw_opengles_unit_t * u);
+ static int32_t dispatch(lv_draw_unit_t * draw_unit, lv_layer_t * layer);
+ 
+ static int32_t evaluate(lv_draw_unit_t * draw_unit, lv_draw_task_t * task);
++
++static void event_cb(lv_event_t * e);
++static void texture_cache_drop(lv_draw_opengles_unit_t * u, const void * src);
++static void render_buf_release(lv_draw_opengles_unit_t * u);
+ static unsigned int draw_to_texture(lv_draw_opengles_unit_t * u, cache_data_t * cache_data);
+ static void draw_texture_to_framebuffer(lv_draw_opengles_unit_t * u, unsigned int texture);
+ static void draw_to_framebuffer(lv_draw_opengles_unit_t * u);
+@@ -97,6 +106,7 @@ void lv_draw_opengles_init(void)
+     lv_draw_opengles_unit_t * draw_opengles_unit = lv_draw_create_unit(sizeof(lv_draw_opengles_unit_t));
+     draw_opengles_unit->base_unit.dispatch_cb = dispatch;
+     draw_opengles_unit->base_unit.evaluate_cb = evaluate;
++    draw_opengles_unit->base_unit.event_cb = event_cb;
+     draw_opengles_unit->base_unit.name = "OPENGLES";
+     draw_opengles_unit->texture_cache = lv_cache_create(&lv_cache_class_lru_rb_count,
+     sizeof(cache_data_t), LV_DRAW_OPENGLES_TEXTURE_CACHE_COUNT, (lv_cache_ops_t) {
+@@ -217,6 +227,8 @@ static void opengles_texture_cache_free_cb(cache_data_t * cached_data, void * us
+     LV_PROFILER_DRAW_BEGIN;
+ 
+     lv_free(cached_data->draw_dsc);
++    if(cached_data->img_src_type == LV_IMAGE_SRC_FILE) lv_free((void *)cached_data->img_src);
++    cached_data->img_src = NULL;
+     GL_CALL(glDeleteTextures(1, &cached_data->texture));
+     cached_data->draw_dsc = NULL;
+     cached_data->texture = 0;
+@@ -247,12 +259,23 @@ static lv_cache_compare_res_t opengles_texture_cache_compare_cb(const cache_data
+         return lhs_dsc_size > rhs_dsc_size ? 1 : -1;
+     }
+ 
+-    const uint8_t * left_draw_dsc = (const uint8_t *)lhs->draw_dsc;
+-    const uint8_t * right_draw_dsc = (const uint8_t *)rhs->draw_dsc;
+-    left_draw_dsc += sizeof(lv_draw_dsc_base_t);
+-    right_draw_dsc += sizeof(lv_draw_dsc_base_t);
++    if(lhs->img_src_type != rhs->img_src_type) {
++        return lhs->img_src_type > rhs->img_src_type ? 1 : -1;
++    }
++
++    size_t offset = sizeof(lv_draw_dsc_base_t);
++    if(lhs->img_src_type == LV_IMAGE_SRC_FILE) {
++        /*Compare the paths and not the pointers to them. The string belongs to the widget, so
++         *it can be freed, and the path of another image can get the same address.*/
++        int path_res = lv_strcmp(lhs->img_src, rhs->img_src);
++        if(path_res != 0) return path_res > 0 ? 1 : -1;
++        offset = offsetof(lv_draw_image_dsc_t, src) + sizeof(((lv_draw_image_dsc_t *)0)->src);
++    }
++
++    const uint8_t * left_draw_dsc = (const uint8_t *)lhs->draw_dsc + offset;
++    const uint8_t * right_draw_dsc = (const uint8_t *)rhs->draw_dsc + offset;
+ 
+-    int cmp_res = lv_memcmp(left_draw_dsc, right_draw_dsc, lhs->draw_dsc->dsc_size - sizeof(lv_draw_dsc_base_t));
++    int cmp_res = lv_memcmp(left_draw_dsc, right_draw_dsc, lhs->draw_dsc->dsc_size - offset);
+ 
+     if(cmp_res != 0) {
+         return cmp_res > 0 ? 1 : -1;
+@@ -261,6 +284,45 @@ static lv_cache_compare_res_t opengles_texture_cache_compare_cb(const cache_data
+     return 0;
+ }
+ 
++static void event_cb(lv_event_t * e)
++{
++    /*Sent by `lv_image_cache_drop` with the source of the image, or with NULL for all images*/
++    if(lv_event_get_code(e) == LV_EVENT_INVALIDATE_AREA) {
++        texture_cache_drop(lv_event_get_current_target(e), lv_event_get_param(e));
++    }
++}
++
++static void texture_cache_drop(lv_draw_opengles_unit_t * u, const void * src)
++{
++    if(src == NULL) {
++        lv_cache_drop_all(u->texture_cache, u);
++        return;
++    }
++
++    const lv_image_src_t src_type = lv_image_src_get_type(src);
++    bool found;
++    do {
++        /*The iterator is not valid anymore after dropping an entry*/
++        found = false;
++        cache_data_t * data = lv_malloc(lv_cache_entry_get_size(sizeof(cache_data_t)));
++        lv_iter_t * iter = lv_cache_iter_create(u->texture_cache);
++        while(data && iter && !found && lv_iter_next(iter, data) == LV_RESULT_OK) {
++            if(data->img_src_type != src_type) continue;
++            found = src_type == LV_IMAGE_SRC_FILE ? lv_strcmp(data->img_src, src) == 0 : data->img_src == src;
++        }
++        if(iter) lv_iter_destroy(iter);
++        if(found) lv_cache_drop(u->texture_cache, data, u);
++        lv_free(data);
++    } while(found);
++}
++
++static void render_buf_release(lv_draw_opengles_unit_t * u)
++{
++    if(u->render_draw_buf.data_size <= RENDER_BUF_KEEP_SIZE) return;
++    lv_free(u->render_draw_buf.unaligned_data);
++    lv_draw_buf_init(&u->render_draw_buf, 0, 0, LV_COLOR_FORMAT_ARGB8888, LV_STRIDE_AUTO, NULL, 0);
++}
++
+ static int32_t dispatch(lv_draw_unit_t * draw_unit, lv_layer_t * layer)
+ {
+     lv_draw_opengles_unit_t * draw_opengles_unit = (lv_draw_opengles_unit_t *) draw_unit;
+@@ -353,7 +415,11 @@ static unsigned int draw_to_texture(lv_draw_opengles_unit_t * u, cache_data_t *
+         lv_draw_dsc_base_t * base_dsc = task->draw_dsc;
+         cache_data->draw_dsc = lv_malloc(base_dsc->dsc_size);
+         LV_ASSERT_MALLOC(cache_data->draw_dsc);
+-        if(cache_data->draw_dsc == NULL) {
++        if(cache_data->img_src_type == LV_IMAGE_SRC_FILE) {
++            cache_data->img_src = lv_strdup(cache_data->img_src);
++            LV_ASSERT_MALLOC(cache_data->img_src);
++        }
++        if(cache_data->draw_dsc == NULL || (cache_data->img_src_type == LV_IMAGE_SRC_FILE && cache_data->img_src == NULL)) {
+             if(obj) {
+                 lv_obj_set_send_draw_task_events(obj, original_send_draw_task_event);
+             }
+@@ -460,6 +526,7 @@ static unsigned int draw_to_texture(lv_draw_opengles_unit_t * u, cache_data_t *
+     }
+ 
+     unsigned int texture = create_texture(texture_w, texture_h, u->render_draw_buf.data);
++    render_buf_release(u);
+ 
+     if(cache_data != NULL) {
+         cache_data->w = texture_w;
+@@ -583,6 +650,12 @@ static void draw_from_cached_texture(lv_draw_task_t * t)
+     data_to_find.w = lv_area_get_width(&t->_real_area);
+     data_to_find.h = lv_area_get_height(&t->_real_area);
+     data_to_find.texture = 0;
++    data_to_find.img_src = NULL;
++    data_to_find.img_src_type = LV_IMAGE_SRC_UNKNOWN;
++    if(t->type == LV_DRAW_TASK_TYPE_IMAGE) {
++        data_to_find.img_src = ((lv_draw_image_dsc_t *)t->draw_dsc)->src;
++        data_to_find.img_src_type = lv_image_src_get_type(data_to_find.img_src);
++    }
+ 
+     /*user_data stores the renderer to differentiate it from SW rendered tasks.
+      *However the cached texture is independent from the renderer so use NULL user_data*/
+-- 
+2.53.0
+
