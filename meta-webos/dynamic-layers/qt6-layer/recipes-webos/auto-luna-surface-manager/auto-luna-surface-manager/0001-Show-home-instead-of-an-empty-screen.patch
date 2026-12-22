@@ -1,0 +1,88 @@
+From 2f41390c84883ca49bce07de5fed4590bbb04fec Mon Sep 17 00:00:00 2001
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Date: Tue, 22 Dec 2026 15:40:13 +0530
+Subject: [PATCH] Show home instead of an empty screen
+
+Upstream-Status: Pending
+
+The screen went black in two cases:
+
+- The Home key hid home when no app was open behind it.
+- The last app closed while home was hidden.
+
+Hide home with the Home key only if there is an app to show behind it, and
+show home when the last fullscreen or overlay app is gone. bareapp is just
+a backdrop, so it does not count as an app.
+---
+ .../WebOSAutoViewStateController.qml          | 32 ++++++++++++++++---
+ 1 file changed, 28 insertions(+), 4 deletions(-)
+
+diff --git a/qml/WebOSCompositor/controllers/WebOSAutoViewStateController.qml b/qml/WebOSCompositor/controllers/WebOSAutoViewStateController.qml
+index d36158c..3346d3b 100644
+--- a/qml/WebOSCompositor/controllers/WebOSAutoViewStateController.qml
++++ b/qml/WebOSCompositor/controllers/WebOSAutoViewStateController.qml
+@@ -25,6 +25,19 @@ Item {
+     property var keyController
+     property var views
+ 
++    // bareapp is just a backdrop, so it does not count as an app
++    function hasApp(viewsRoot) {
++        var app = viewsRoot.fullscreen.currentItem;
++        return !!app && app.appId != "bareapp";
++    }
++
++    // Show home rather than an empty screen when the last app is gone
++    function showHomeIfEmpty() {
++        if (views.home && !views.home.isOpen && !hasApp(views) &&
++            !(views.overlay && views.overlay.isOpen))
++            views.home.show();
++    }
++
+     Connections {
+         target: views.fullscreen
+         function onSurfaceAdded(item) {
+@@ -41,6 +54,11 @@ Item {
+             if (views.overlay)
+                 views.overlay.closeView();
+         }
++
++        function onSurfaceRemoved(item) {
++            // Wait for the views to settle, as another app may be taking over
++            Qt.callLater(root.showHomeIfEmpty);
++        }
+     }
+ 
+     Connections {
+@@ -57,6 +75,10 @@ Item {
+             if (views.home)
+                 views.home.hide();
+         }
++
++        function onSurfaceRemoved(item) {
++            Qt.callLater(root.showHomeIfEmpty);
++        }
+     }
+ 
+     Connections {
+@@ -106,12 +128,14 @@ Item {
+     Connections {
+         target: keyController
+         function onHomePressed() {
+-            var homeView = compositor.windows[compositor.currentMouseDisplayId()].viewsRoot.home;
++            var viewsRoot = compositor.windows[compositor.currentMouseDisplayId()].viewsRoot;
++            var homeView = viewsRoot.home;
+             if (homeView) {
+-                if (homeView.isOpen)
+-                    homeView.hide();
+-                else
++                // Hide home only if there is an app to show behind it
++                if (!homeView.isOpen)
+                     homeView.show();
++                else if (root.hasApp(viewsRoot))
++                    homeView.hide();
+             }
+         }
+ 
+-- 
+2.53.0
+

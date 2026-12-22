@@ -16,7 +16,7 @@ RDEPENDS:${PN} = " \
 "
 
 WEBOS_VERSION = "0.0.1-46_1440a606c4fb7a3c3b22e4957c883a9969356f74"
-PR = "r9"
+PR = "r10"
 
 inherit webos_qmake6
 inherit webos_enhanced_submissions
@@ -26,7 +26,10 @@ inherit webos_system_bus
 inherit features_check
 ANY_OF_DISTRO_FEATURES = "vulkan opengl"
 
-SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
+SRC_URI = " \
+    ${WEBOSOSE_GIT_REPO_COMPLETE} \
+    file://0001-Show-home-instead-of-an-empty-screen.patch \
+"
 # QEMU's virtio-gpu needs an XRGB framebuffer and a mode fixed to the geometry
 SRC_URI:append:qemuall = " file://qemu.env"
 
