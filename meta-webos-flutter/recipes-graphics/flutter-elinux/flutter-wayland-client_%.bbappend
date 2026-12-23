@@ -12,3 +12,9 @@ EXTRA_OECMAKE += "\
     -DENABLE_WEBOS_SHELL=ON \
     -DWEBOS_SHELL_PROTOCOL_XML=${STAGING_DATADIR}/wayland-webos/webos-shell.xml \
 "
+
+# webos_flutter_app gives apps that use the Luna bus their own copy.
+SYSROOT_DIRS:append = " ${bindir}"
+# It keeps its debug symbols here, so that packaging an app strips the copy and
+# puts the symbols into the app's own debug package.
+INHIBIT_SYSROOT_STRIP = "1"
