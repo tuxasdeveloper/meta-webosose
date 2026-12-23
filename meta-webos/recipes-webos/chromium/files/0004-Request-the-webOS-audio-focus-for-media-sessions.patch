@@ -1,0 +1,440 @@
+From 886dade5efdd652b0534b2446a90b9e199d3e100 Mon Sep 17 00:00:00 2001
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Date: Wed, 23 Dec 2026 10:13:35 +0530
+Subject: [PATCH] Request the webOS audio focus for media sessions
+
+Chromium's default audio focus delegate only knows the media sessions of
+its own browser, and does not enforce anything between them on Linux. A web
+app and a native app, or two web apps, could be heard together unless the
+apps themselves called com.webos.service.audiofocusmanager.
+
+Add a delegate for webOS, like the one for Android, that holds the focus of
+that service while a media session plays, and suspends and resumes the
+session when the service says so. The requests are made under a name of the
+engine, com.webos.chromium.audiofocus.<app id>, so the apps need neither a
+change nor a permission.
+
+Upstream-Status: Pending
+Signed-off-by: Tux Developer <tuxasdeveloper@gmail.com>
+---
+ src/content/browser/BUILD.gn                  |   2 +
+ .../session/audio_focus_delegate_default.cc   |  10 +
+ .../webos/audio_focus_delegate_webos.cc       | 196 ++++++++++++++++++
+ .../webos/audio_focus_delegate_webos.h        |  77 +++++++
+ .../install/app_shell/app-shell.perm.json     |   3 +
+ .../install/app_shell/app-shell.role.json.in  |   7 +
+ .../browser_shell/browser-shell.perm.json     |   3 +
+ .../browser_shell/browser-shell.role.json.in  |   7 +
+ 8 files changed, 305 insertions(+)
+ create mode 100644 src/content/browser/media/session/webos/audio_focus_delegate_webos.cc
+ create mode 100644 src/content/browser/media/session/webos/audio_focus_delegate_webos.h
+
+diff --git a/src/content/browser/BUILD.gn b/src/content/browser/BUILD.gn
+index 7aea771..4cd08da 100644
+--- a/src/content/browser/BUILD.gn
++++ b/src/content/browser/BUILD.gn
+@@ -3456,6 +3456,8 @@ source_set("browser") {
+ 
+   if (is_webos) {
+     sources += [
++      "media/session/webos/audio_focus_delegate_webos.cc",
++      "media/session/webos/audio_focus_delegate_webos.h",
+       "media/session/webos/media_session_webos.cc",
+       "media/session/webos/media_session_webos.h",
+     ]
+diff --git a/src/content/browser/media/session/audio_focus_delegate_default.cc b/src/content/browser/media/session/audio_focus_delegate_default.cc
+index 3bb7b5f..7b31e0d 100644
+--- a/src/content/browser/media/session/audio_focus_delegate_default.cc
++++ b/src/content/browser/media/session/audio_focus_delegate_default.cc
+@@ -16,6 +16,10 @@
+ #include "services/media_session/public/cpp/features.h"
+ #include "services/media_session/public/mojom/audio_focus.mojom.h"
+ 
++#if defined(OS_WEBOS)
++#include "content/browser/media/session/webos/audio_focus_delegate_webos.h"
++#endif  // defined(OS_WEBOS)
++
+ namespace content {
+ 
+ using media_session::mojom::AudioFocusType;
+@@ -205,8 +209,14 @@ void AudioFocusDelegateDefault::EnsureServiceConnection() {
+ // static
+ std::unique_ptr<AudioFocusDelegate> AudioFocusDelegate::Create(
+     MediaSessionImpl* media_session) {
++#if defined(OS_WEBOS)
++  return std::make_unique<AudioFocusDelegateWebOS>(
++      media_session,
++      std::make_unique<AudioFocusDelegateDefault>(media_session));
++#else
+   return std::unique_ptr<AudioFocusDelegate>(
+       new AudioFocusDelegateDefault(media_session));
++#endif  // defined(OS_WEBOS)
+ }
+ 
+ }  // namespace content
+diff --git a/src/content/browser/media/session/webos/audio_focus_delegate_webos.cc b/src/content/browser/media/session/webos/audio_focus_delegate_webos.cc
+new file mode 100644
+index 0000000..aedb45c
+--- /dev/null
++++ b/src/content/browser/media/session/webos/audio_focus_delegate_webos.cc
+@@ -0,0 +1,196 @@
++// SPDX-License-Identifier: Apache-2.0
++
++#include "content/browser/media/session/webos/audio_focus_delegate_webos.h"
++
++#include <utility>
++
++#include "base/functional/bind.h"
++#include "base/json/json_reader.h"
++#include "base/json/json_writer.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/task/bind_post_task.h"
++#include "base/values.h"
++#include "content/browser/media/session/media_session_impl.h"
++#include "content/public/browser/browser_thread.h"
++#include "content/public/browser/media_session.h"
++#include "content/public/browser/web_contents.h"
++#include "neva/logging.h"
++#include "third_party/blink/public/common/renderer_preferences/renderer_preferences.h"
++
++namespace content {
++
++namespace {
++
++using media_session::mojom::AudioFocusType;
++
++const char kRequestFocusUri[] =
++    "luna://com.webos.service.audiofocusmanager/requestFocus";
++
++// A name of the web app manager, so that the apps need no permission. The
++// service tells its clients apart by this name.
++const char kClientNamePrefix[] = "com.webos.chromium.audiofocus.";
++
++const char kRequestGain[] = "AFREQUEST_GAIN";
++const char kRequestMayDuck[] = "AFREQUEST_TRANSIENT_MAY_DUCK";
++
++const char kResultGranted[] = "AF_GRANTED";
++const char kResultPause[] = "AF_PAUSE";
++const char kResultLost[] = "AF_LOST";
++const char kResultCannotBeGranted[] = "AF_CANNOTBEGRANTED";
++
++}  // namespace
++
++AudioFocusDelegateWebOS::AudioFocusDelegateWebOS(
++    MediaSessionImpl* media_session,
++    std::unique_ptr<AudioFocusDelegate> chromium_delegate)
++    : media_session_(media_session),
++      chromium_delegate_(std::move(chromium_delegate)) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++}
++
++AudioFocusDelegateWebOS::~AudioFocusDelegateWebOS() {
++  Release();
++}
++
++AudioFocusDelegate::AudioFocusResult AudioFocusDelegateWebOS::RequestAudioFocus(
++    AudioFocusType audio_focus_type) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  Request(audio_focus_type);
++  return chromium_delegate_->RequestAudioFocus(audio_focus_type);
++}
++
++void AudioFocusDelegateWebOS::AbandonAudioFocus() {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  Release();
++  chromium_delegate_->AbandonAudioFocus();
++}
++
++absl::optional<AudioFocusType> AudioFocusDelegateWebOS::GetCurrentFocusType()
++    const {
++  return chromium_delegate_->GetCurrentFocusType();
++}
++
++void AudioFocusDelegateWebOS::MediaSessionInfoChanged(
++    const media_session::mojom::MediaSessionInfoPtr& session_info) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++
++  // Chromium keeps its own focus while the session is paused, but the service
++  // must not resume what the app or the user paused. The session requests the
++  // focus again when it plays. An interrupted one stays requested, to go on
++  // after the interruption.
++  if (state_ == State::kHeld &&
++      session_info->state ==
++          media_session::mojom::MediaSessionInfo::SessionState::kSuspended) {
++    Release();
++  }
++
++  chromium_delegate_->MediaSessionInfoChanged(session_info);
++}
++
++const base::UnguessableToken& AudioFocusDelegateWebOS::request_id() const {
++  return chromium_delegate_->request_id();
++}
++
++void AudioFocusDelegateWebOS::ReleaseRequestId() {
++  chromium_delegate_->ReleaseRequestId();
++}
++
++bool AudioFocusDelegateWebOS::EnsureLunaClient() {
++  if (luna_service_client_)
++    return true;
++
++  // Created on the first playback, because most pages never play anything.
++  WebContents* web_contents = media_session_->web_contents();
++  if (!web_contents)
++    return false;
++
++  const blink::RendererPreferences* renderer_prefs =
++      web_contents->GetMutableRendererPrefs();
++  if (!base::StringToInt(renderer_prefs->display_id, &display_id_))
++    display_id_ = 0;
++  luna_service_client_ = std::make_unique<base::LunaServiceClient>(
++      kClientNamePrefix + renderer_prefs->application_id);
++  return true;
++}
++
++void AudioFocusDelegateWebOS::Request(AudioFocusType audio_focus_type) {
++  if (state_ != State::kNone) {
++    // A long playback may follow a short sound, which only needs to mix.
++    if (held_type_ == audio_focus_type || held_type_ == AudioFocusType::kGain)
++      return;
++    Release();
++  }
++
++  if (!EnsureLunaClient())
++    return;
++
++  base::Value::Dict request;
++  request.Set("requestType", audio_focus_type == AudioFocusType::kGain
++                                 ? kRequestGain
++                                 : kRequestMayDuck);
++  request.Set("streamType", "pmedia");
++  request.Set("displayId", display_id_);
++  request.Set("subscribe", true);
++
++  std::string payload;
++  if (!base::JSONWriter::Write(request, &payload))
++    return;
++
++  ++request_number_;
++  if (!luna_service_client_->Subscribe(
++          kRequestFocusUri, payload, &subscribe_key_,
++          base::BindPostTaskToCurrentDefault(base::BindRepeating(
++              &AudioFocusDelegateWebOS::OnFocusChanged,
++              weak_factory_.GetWeakPtr(), request_number_)))) {
++    // Play without the focus, as on an image without the service.
++    NEVA_LOGF(ERROR) << " Audio focus call failed";
++    return;
++  }
++
++  state_ = State::kHeld;
++  held_type_ = audio_focus_type;
++}
++
++void AudioFocusDelegateWebOS::Release() {
++  if (state_ == State::kNone)
++    return;
++
++  state_ = State::kNone;
++  luna_service_client_->Unsubscribe(subscribe_key_);
++}
++
++void AudioFocusDelegateWebOS::OnFocusChanged(int request_number,
++                                             const std::string& message) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  if (request_number != request_number_ || state_ == State::kNone)
++    return;
++
++  const absl::optional<base::Value> value = base::JSONReader::Read(message);
++  const std::string* result = value && value->is_dict()
++                                  ? value->GetDict().FindString("result")
++                                  : nullptr;
++  if (!result) {
++    NEVA_LOGF(ERROR) << " Audio focus request failed: " << message;
++    Release();
++    return;
++  }
++
++  NEVA_VLOGTF(1) << " result: " << *result;
++  if (*result == kResultGranted) {
++    if (state_ != State::kInterrupted)
++      return;
++    state_ = State::kHeld;
++    media_session_->Resume(MediaSession::SuspendType::kSystem);
++    // It does not resume if the app or the user paused it in the meantime.
++    if (!media_session_->IsActive())
++      Release();
++  } else if (*result == kResultPause) {
++    state_ = State::kInterrupted;
++    media_session_->Suspend(MediaSession::SuspendType::kSystem);
++  } else if (*result == kResultLost || *result == kResultCannotBeGranted) {
++    Release();
++    media_session_->Suspend(MediaSession::SuspendType::kSystem);
++  }
++}
++
++}  // namespace content
+diff --git a/src/content/browser/media/session/webos/audio_focus_delegate_webos.h b/src/content/browser/media/session/webos/audio_focus_delegate_webos.h
+new file mode 100644
+index 0000000..8a50f83
+--- /dev/null
++++ b/src/content/browser/media/session/webos/audio_focus_delegate_webos.h
+@@ -0,0 +1,77 @@
++// SPDX-License-Identifier: Apache-2.0
++
++#ifndef CONTENT_BROWSER_MEDIA_SESSION_WEBOS_AUDIO_FOCUS_DELEGATE_WEBOS_H_
++#define CONTENT_BROWSER_MEDIA_SESSION_WEBOS_AUDIO_FOCUS_DELEGATE_WEBOS_H_
++
++#include <memory>
++#include <string>
++
++#include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
++#include "base/neva/webos/luna_service_client.h"
++#include "content/browser/media/session/audio_focus_delegate.h"
++#include "services/media_session/public/mojom/audio_focus.mojom.h"
++#include "services/media_session/public/mojom/media_session.mojom.h"
++
++namespace content {
++
++class MediaSessionImpl;
++
++// Holds the audio focus of com.webos.service.audiofocusmanager while the media
++// session plays, so that web apps and native apps do not play over each other.
++//
++// Requests are passed on to |chromium_delegate_| too, which keeps the browser's
++// own list of media sessions. The Luna reply arrives after the playback has
++// started, so a refusal suspends the session.
++class AudioFocusDelegateWebOS final : public AudioFocusDelegate {
++ public:
++  AudioFocusDelegateWebOS(
++      MediaSessionImpl* media_session,
++      std::unique_ptr<AudioFocusDelegate> chromium_delegate);
++  AudioFocusDelegateWebOS(const AudioFocusDelegateWebOS&) = delete;
++  AudioFocusDelegateWebOS& operator=(const AudioFocusDelegateWebOS&) = delete;
++  ~AudioFocusDelegateWebOS() override;
++
++  // AudioFocusDelegate implementation:
++  AudioFocusResult RequestAudioFocus(
++      media_session::mojom::AudioFocusType audio_focus_type) override;
++  void AbandonAudioFocus() override;
++  absl::optional<media_session::mojom::AudioFocusType> GetCurrentFocusType()
++      const override;
++  void MediaSessionInfoChanged(
++      const media_session::mojom::MediaSessionInfoPtr& session_info) override;
++  const base::UnguessableToken& request_id() const override;
++  void ReleaseRequestId() override;
++
++ private:
++  enum class State {
++    kNone,
++    kHeld,         // Requested or granted.
++    kInterrupted,  // The service grants it again later.
++  };
++
++  bool EnsureLunaClient();
++  void Request(media_session::mojom::AudioFocusType audio_focus_type);
++  // The service releases the focus when its subscription ends.
++  void Release();
++  void OnFocusChanged(int request_number, const std::string& message);
++
++  const raw_ptr<MediaSessionImpl> media_session_;
++  const std::unique_ptr<AudioFocusDelegate> chromium_delegate_;
++
++  std::unique_ptr<base::LunaServiceClient> luna_service_client_;
++  int display_id_ = 0;
++
++  State state_ = State::kNone;
++  media_session::mojom::AudioFocusType held_type_ =
++      media_session::mojom::AudioFocusType::kGain;
++  LSMessageToken subscribe_key_ = 0;
++  // Tells replies to the current request from late ones to an earlier request.
++  int request_number_ = 0;
++
++  base::WeakPtrFactory<AudioFocusDelegateWebOS> weak_factory_{this};
++};
++
++}  // namespace content
++
++#endif  // CONTENT_BROWSER_MEDIA_SESSION_WEBOS_AUDIO_FOCUS_DELEGATE_WEBOS_H_
+diff --git a/src/webos/install/app_shell/app-shell.perm.json b/src/webos/install/app_shell/app-shell.perm.json
+index f0c0234..7b72fdb 100644
+--- a/src/webos/install/app_shell/app-shell.perm.json
++++ b/src/webos/install/app_shell/app-shell.perm.json
+@@ -8,6 +8,9 @@
+         "audio.query",
+         "audio.operation"
+     ],
++    "com.webos.chromium.audiofocus.*": [
++        "audiofocus.operation"
++    ],
+     "com.webos.chromium.camera*": [
+         "camera.query",
+         "camera.operation"
+diff --git a/src/webos/install/app_shell/app-shell.role.json.in b/src/webos/install/app_shell/app-shell.role.json.in
+index 794f72a..8363ff9 100644
+--- a/src/webos/install/app_shell/app-shell.role.json.in
++++ b/src/webos/install/app_shell/app-shell.role.json.in
+@@ -5,6 +5,7 @@
+     "allowedNames": [
+         "com.webos.app.enactbrowser*",
+         "com.webos.chromium.audio*",
++        "com.webos.chromium.audiofocus.*",
+         "com.webos.chromium.camera*",
+         "com.webos.chromium.memory.*",
+         "com.webos.rm.client.*"
+@@ -24,6 +25,12 @@
+                 "com.webos.service.audio"
+             ]
+         },
++        {
++            "service":"com.webos.chromium.audiofocus.*",
++            "outbound":[
++                "com.webos.service.audiofocusmanager"
++            ]
++        },
+         {
+             "service":"com.webos.chromium.camera*",
+             "outbound":[
+diff --git a/src/webos/install/browser_shell/browser-shell.perm.json b/src/webos/install/browser_shell/browser-shell.perm.json
+index 6384df7..4faeb06 100644
+--- a/src/webos/install/browser_shell/browser-shell.perm.json
++++ b/src/webos/install/browser_shell/browser-shell.perm.json
+@@ -23,6 +23,9 @@
+     "audio.query",
+     "audio.operation"
+   ],
++  "com.webos.chromium.audiofocus.*": [
++    "audiofocus.operation"
++  ],
+   "com.webos.chromium.camera*": [
+     "camera.query",
+     "camera.operation"
+diff --git a/src/webos/install/browser_shell/browser-shell.role.json.in b/src/webos/install/browser_shell/browser-shell.role.json.in
+index b1b2b77..723d8f1 100644
+--- a/src/webos/install/browser_shell/browser-shell.role.json.in
++++ b/src/webos/install/browser_shell/browser-shell.role.json.in
+@@ -7,6 +7,7 @@
+         "com.webos.app.test.browsershell*",
+         "com.webos.settingsservice.client*",
+         "com.webos.chromium.audio*",
++        "com.webos.chromium.audiofocus.*",
+         "com.webos.chromium.camera*",
+         "com.webos.rm.client.*",
+         "com.webos.chromium.installablemanager*"
+@@ -44,6 +45,12 @@
+                 "com.webos.service.audio"
+             ]
+         },
++        {
++            "service":"com.webos.chromium.audiofocus.*",
++            "outbound":[
++                "com.webos.service.audiofocusmanager"
++            ]
++        },
+         {
+             "service":"com.webos.chromium.camera*",
+             "outbound":[
+-- 
+2.53.0
+

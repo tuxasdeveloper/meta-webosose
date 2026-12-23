@@ -4,7 +4,7 @@ require webruntime_120.bb
 
 PROVIDES = "virtual/webruntime"
 
-PR = "r3"
+PR = "r4"
 
 inherit clang_libc
 

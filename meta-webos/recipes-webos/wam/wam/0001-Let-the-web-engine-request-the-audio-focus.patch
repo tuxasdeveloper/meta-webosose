@@ -1,0 +1,57 @@
+From 5031cba30f5cbda40758663776dc7d5d151a1dcb Mon Sep 17 00:00:00 2001
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Date: Wed, 23 Dec 2026 10:01:20 +0530
+Subject: [PATCH] Let the web engine request the audio focus
+
+The engine requests the focus of com.webos.service.audiofocusmanager for
+each media session, under the name com.webos.chromium.audiofocus.<app id>.
+
+Upstream-Status: Pending
+Signed-off-by: Tux Developer <tuxasdeveloper@gmail.com>
+---
+ files/sysbus/com.palm.webappmanager.perm.json    | 3 +++
+ files/sysbus/com.palm.webappmanager.role.json.in | 7 +++++++
+ 2 files changed, 10 insertions(+)
+
+diff --git a/files/sysbus/com.palm.webappmanager.perm.json b/files/sysbus/com.palm.webappmanager.perm.json
+index 323c7eb..a6a8ee3 100644
+--- a/files/sysbus/com.palm.webappmanager.perm.json
++++ b/files/sysbus/com.palm.webappmanager.perm.json
+@@ -11,6 +11,9 @@
+         "audio.operation",
+         "audio.query"
+     ],
++    "com.webos.chromium.audiofocus.*": [
++        "audiofocus.operation"
++    ],
+     "com.webos.chromium.camera*": [
+         "camera.operation",
+         "camera.query"
+diff --git a/files/sysbus/com.palm.webappmanager.role.json.in b/files/sysbus/com.palm.webappmanager.role.json.in
+index 3935afb..540e6e0 100644
+--- a/files/sysbus/com.palm.webappmanager.role.json.in
++++ b/files/sysbus/com.palm.webappmanager.role.json.in
+@@ -5,6 +5,7 @@
+     "allowedNames": [
+         "com.palm.webappmanager",
+         "com.webos.chromium.audio*",
++        "com.webos.chromium.audiofocus.*",
+         "com.webos.chromium.camera*",
+         "com.webos.chromium.service_worker",
+         "com.webos.notification.client*",
+@@ -33,6 +34,12 @@
+             "com.webos.service.audio"
+         ]
+       },
++      {
++        "service":"com.webos.chromium.audiofocus.*",
++        "outbound":[
++            "com.webos.service.audiofocusmanager"
++        ]
++      },
+       {
+         "service":"com.webos.chromium.camera*",
+         "outbound":[
+-- 
+2.53.0
+
