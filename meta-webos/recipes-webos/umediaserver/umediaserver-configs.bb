@@ -22,6 +22,8 @@ inherit webos_public_repo
 
 EXTRA_OECMAKE += "-DWEBOS_INSTALL_CONFCAPSDIR:STRING=${webos_frameworksdir}"
 
-SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE}"
+SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
+    file://0001-configs-use-the-raspberrypi4-configs-on-raspberrypi5.patch \
+"
 
 FILES:${PN} += "${webos_frameworksdir}/umediaserver/*"

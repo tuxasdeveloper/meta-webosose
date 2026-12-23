@@ -1,0 +1,342 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] player: change the buffer player's rate with a segment
+
+SetPlayRate() sent a "prepare-seamless-seek" event to the sinks, which only
+LG's GStreamer handles. With upstream GStreamer the rate stayed the same.
+
+Push a new segment with the rate into each stream instead. The audio changes at
+the next buffer that leaves the sink's queue, and scaletempo, new in front of
+the sink, keeps the pitch. The video changes in front of its sink at the same
+media time. Nothing is flushed, so the client does not have to feed data again.
+
+Upstream-Status: Pending
+
+---
+diff --git a/src/player/BufferPlayer.cpp b/src/player/BufferPlayer.cpp
+index 5dcb18f..7ca9a81 100644
+--- a/src/player/BufferPlayer.cpp
++++ b/src/player/BufferPlayer.cpp
+@@ -87,18 +87,6 @@ BufferPlayer::BufferPlayer() {
+ 
+   SetDebugDumpFileName();
+ 
+-  segment_.flags = GST_SEGMENT_FLAG_NONE;
+-  segment_.rate = 0;
+-  segment_.applied_rate = 0;
+-  segment_.format = GST_FORMAT_UNDEFINED;
+-  segment_.base = 0;
+-  segment_.offset = 0;
+-  segment_.start = 0;
+-  segment_.stop = 0;
+-  segment_.time = 0;
+-  segment_.position = 0;
+-  segment_.duration = 0;
+-
+   GMP_INFO_PRINT("END");
+ }
+ 
+@@ -138,45 +126,6 @@ bool BufferPlayer::Play() {
+     return false;
+   }
+ 
+-  if (shouldSetNewBaseTime_) {
+-    gint64 position = 0;
+-    gst_element_query_position(pipeline_, GST_FORMAT_TIME, &position);
+-    GMP_INFO_PRINT("position = %" PRId64, position);
+-
+-    segment_.start = position;
+-    segment_.time = position;
+-    segment_.position = position;
+-
+-    if (videoSink_) {
+-      GstEvent *event;
+-      GstStructure *s;
+-
+-      s = gst_structure_new ("prepare-seamless-seek",
+-          "segment-info", GST_TYPE_SEGMENT, &segment_,
+-          "reset-start-time", G_TYPE_BOOLEAN, TRUE,
+-          "update-base-time", G_TYPE_BOOLEAN, FALSE,
+-          "new-base-time", GST_TYPE_CLOCK_TIME, GST_CLOCK_TIME_NONE,
+-          "propagate", G_TYPE_BOOLEAN, TRUE, NULL);
+-      event = gst_event_new_custom (GST_EVENT_CUSTOM_UPSTREAM, s);
+-      GMP_INFO_PRINT("Sending prepare-seamless-seek event to videosink");
+-      gst_element_send_event (videoSink_, event);
+-    }
+-    if (audioSink_) {
+-      GstEvent *event;
+-      GstStructure *s;
+-
+-      s = gst_structure_new ("prepare-seamless-seek",
+-          "segment-info", GST_TYPE_SEGMENT, &segment_,
+-          "reset-start-time", G_TYPE_BOOLEAN, TRUE,
+-          "update-base-time", G_TYPE_BOOLEAN, FALSE,
+-          "new-base-time", GST_TYPE_CLOCK_TIME, GST_CLOCK_TIME_NONE,
+-          "propagate", G_TYPE_BOOLEAN, TRUE, NULL);
+-      event = gst_event_new_custom (GST_EVENT_CUSTOM_UPSTREAM, s);
+-      GMP_INFO_PRINT("Sending prepare-seamless-seek event to audiosink");
+-      gst_element_send_event (audioSink_, event);
+-    }
+-    shouldSetNewBaseTime_ = false;
+-  }
+   if (load_complete_) {
+     feedPossible_ = true;
+ 
+@@ -242,76 +191,86 @@ bool BufferPlayer::SetPlayRate(const double rate) {
+     return true;
+   }
+ 
+-  play_rate_ = rate;
+-
+-  gint64 position = 0;
+-  gst_element_query_position(pipeline_, GST_FORMAT_TIME, &position);
+-  GMP_INFO_PRINT("rate: %f, position: %" PRId64 "duration: %" PRId64,
+-                   rate, position, duration_);
+-
+-  gint64 currentPlayPosition = 0;
+-  GstState curState = GST_STATE_NULL;
+-  GstClockTime newBaseTime = GST_CLOCK_TIME_NONE;
+-  gboolean reset_start_time = FALSE;
+-  gboolean update_base_time = FALSE;
+-  gboolean propagate = FALSE;
+-
+-  if (gst_element_get_state(pipeline_, &curState, NULL, 0) == GST_STATE_CHANGE_FAILURE) {
+-    GMP_INFO_PRINT("fail to get pipeline state");
+-  }
+-  GMP_INFO_PRINT("Current state : %d", curState);
+-
+-  segment_.start = position;
+-  segment_.time = position;
+-  segment_.position = position;
+-  segment_.applied_rate = segment_.rate;
+-  segment_.rate = rate;
+-
+-  if (curState == GST_STATE_PLAYING) {
+-    newBaseTime = gst_pipeline_get_base_time ((GstPipeline *) pipeline_, /*start-time*/0);
+-    reset_start_time = TRUE;
+-    update_base_time = TRUE;
+-    propagate = TRUE;
+-  } else {
+-    newBaseTime = GST_CLOCK_TIME_NONE;
+-    reset_start_time = TRUE;
+-    update_base_time = FALSE;
+-    propagate = TRUE;
++  if (rate <= 0 || (audioSink_ && !audioTempo_)) {
++    GMP_INFO_PRINT("Play rate %f is not supported", rate);
++    return false;
+   }
+ 
+-  if (videoSink_) {
+-    GstEvent *event;
+-    GstStructure *s;
+-    s = gst_structure_new ("prepare-seamless-seek",
+-        "segment-info", GST_TYPE_SEGMENT, &segment_,
+-        "reset-start-time", G_TYPE_BOOLEAN, reset_start_time,
+-        "update-base-time", G_TYPE_BOOLEAN, update_base_time,
+-        "new-base-time", GST_TYPE_CLOCK_TIME, newBaseTime,
+-        "propagate", G_TYPE_BOOLEAN, propagate, NULL);
+-
+-    event = gst_event_new_custom (GST_EVENT_CUSTOM_UPSTREAM, s);
+-    GMP_INFO_PRINT("Sending prepare-seamless-seek event to videosink : %p", pipeline_);
++  play_rate_ = rate;
++  std::lock_guard<std::mutex> rate_lock(rate_mutex_);
++  pending_rate_ = rate;
++  return true;
++}
+ 
+-    gst_element_send_event (videoSink_, event);
++// The rate changes with a new segment in each stream, without a flush, so the
++// data that is already queued plays on. The audio changes at the next buffer
++// that goes to its sink, and scaletempo keeps the pitch. The video changes at
++// the same media time, which it reaches later because the audio sink buffers
++// more. Both streams thus keep the same running time.
++GstPadProbeReturn BufferPlayer::ChangeRate(GstPad* pad, GstPadProbeInfo* info,
++                                           gpointer user_data) {
++  BufferPlayer* player = static_cast<BufferPlayer*>(user_data);
++  const bool is_audio = GST_PAD_PARENT(pad) == player->audioQueue_;
++  if (GST_PAD_PROBE_INFO_TYPE(info) & GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM) {
++    if (is_audio &&
++        GST_EVENT_TYPE(GST_PAD_PROBE_INFO_EVENT(info)) == GST_EVENT_EOS) {
++      std::lock_guard<std::mutex> lock(player->rate_mutex_);
++      player->audio_ended_ = true;
++    }
++    return GST_PAD_PROBE_OK;
++  }
++
++  const GstClockTime pts = GST_BUFFER_PTS(GST_PAD_PROBE_INFO_BUFFER(info));
++  GstEvent* event = gst_pad_get_sticky_event(pad, GST_EVENT_SEGMENT, 0);
++  if (!event)
++    return GST_PAD_PROBE_OK;
++  GstSegment segment;
++  gst_event_copy_segment(event, &segment);
++  gst_event_unref(event);
++  if (!GST_CLOCK_TIME_IS_VALID(pts) || segment.format != GST_FORMAT_TIME ||
++      pts < segment.start)
++    return GST_PAD_PROBE_OK;
++
++  std::deque<RateChange> changes;
++  {
++    std::lock_guard<std::mutex> lock(player->rate_mutex_);
++    std::deque<RateChange>& queued = player->video_rate_changes_;
++    while (!is_audio && !queued.empty() && queued.front().time <= pts) {
++      changes.push_back(queued.front());
++      queued.pop_front();
++    }
++    const bool leads = is_audio || !player->audioSink_ || player->audio_ended_;
++    if (leads && player->pending_rate_ > 0) {
++      changes.push_back({pts, player->pending_rate_});
++      player->pending_rate_ = 0;
++      if (is_audio && player->videoSink_)
++        queued.push_back(changes.back());
++    }
+   }
+ 
+-  if (audioSink_) {
+-    GstEvent *event;
+-    GstStructure *s;
+-
+-    s = gst_structure_new ("prepare-seamless-seek",
+-        "segment-info", GST_TYPE_SEGMENT, &segment_,
+-        "reset-start-time", G_TYPE_BOOLEAN, reset_start_time,
+-        "update-base-time", G_TYPE_BOOLEAN, update_base_time,
+-        "new-base-time", GST_TYPE_CLOCK_TIME, newBaseTime,
+-        "propagate", G_TYPE_BOOLEAN, propagate, NULL);
++  for (const RateChange& change : changes) {
++    const guint64 time = MAX(change.time, segment.start);
++    segment.base =
++        gst_segment_to_running_time(&segment, GST_FORMAT_TIME, time);
++    segment.time =
++        gst_segment_to_stream_time(&segment, GST_FORMAT_TIME, time);
++    segment.start = segment.position = time;
++    segment.offset = 0;
++    segment.rate = change.rate;
++    GMP_INFO_PRINT("%s rate %f from %" GST_TIME_FORMAT,
++                   is_audio ? "audio" : "video", change.rate,
++                   GST_TIME_ARGS(time));
++    gst_pad_push_event(pad, gst_event_new_segment(&segment));
++  }
++  return GST_PAD_PROBE_OK;
++}
+ 
+-    event = gst_event_new_custom (GST_EVENT_CUSTOM_UPSTREAM, s);
+-    GMP_INFO_PRINT("Sending prepare-seamless-seek event to audiosink : %p", pipeline_);
+-    gst_element_send_event (audioSink_, event);
+-  }
+-  shouldSetNewBaseTime_ = true;
+-  return true;
++void BufferPlayer::AddRateProbe(GstPad* pad) {
++  gst_pad_add_probe(pad,
++                    GstPadProbeType(GST_PAD_PROBE_TYPE_BUFFER |
++                                    GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM),
++                    ChangeRate, this, nullptr);
++  gst_object_unref(pad);
+ }
+ 
+ bool BufferPlayer::Seek(const int64_t msecond) {
+@@ -387,7 +346,6 @@ bool BufferPlayer::Load(const MEDIA_LOAD_DATA_T* loadData) {
+     GMP_DEBUG_PRINT("CreatePipeline Failed");
+     return false;
+   }
+-  gst_segment_init(&segment_, GST_FORMAT_TIME);
+ 
+   if (!PauseInternal()) {
+     GMP_INFO_PRINT("Failed to pause !!!");
+@@ -1015,6 +973,17 @@ bool BufferPlayer::AddAudioSinkElement() {
+     return false;
+   }
+ 
++  // Passes the audio through until the rate changes.
++  audioTempo_ = gst_element_factory_make("scaletempo", "audio-tempo");
++  if (!audioTempo_) {
++    GMP_INFO_PRINT("No scaletempo element, so the play rate cannot change");
++  } else if (AddAndLinkElement(audioTempo_)) {
++    AddRateProbe(gst_element_get_static_pad(audioQueue_, "src"));
++  } else {
++    GMP_DEBUG_PRINT("Failed to add & link audio tempo element");
++    return false;
++  }
++
+   std::string aSinkName = (use_audio ? "audio-sink" : "fake-sink");
+   audioSink_ = pf::ElementFactory::Create("custom", aSinkName,
+                                           display_path_);
+@@ -1197,6 +1166,9 @@ bool BufferPlayer::AddVideoSinkElement() {
+     GMP_DEBUG_PRINT("Failed to add & link video sink element");
+     return false;
+   }
++  GstPad* sinkPad = gst_element_get_static_pad(videoSink_, "sink");
++  AddRateProbe(gst_pad_get_peer(sinkPad));
++  gst_object_unref(sinkPad);
+ 
+   linkedElement_ = nullptr;
+   GMP_DEBUG_PRINT("Video sink elements are Added!!!");
+@@ -1372,6 +1344,13 @@ bool BufferPlayer::SeekInternal(const int64_t msecond) {
+ 
+   recEndOfStream_ = false;
+   feedPossible_ = false;
++  {
++    // The segment after the seek has the current rate.
++    std::lock_guard<std::mutex> lock(rate_mutex_);
++    pending_rate_ = 0;
++    video_rate_changes_.clear();
++    audio_ended_ = false;
++  }
+   if (!gst_element_seek(pipeline_, play_rate_, GST_FORMAT_TIME,
+                         GstSeekFlags(GST_SEEK_FLAG_FLUSH |
+                                      GST_SEEK_FLAG_KEY_UNIT),
+diff --git a/src/player/BufferPlayer.h b/src/player/BufferPlayer.h
+index 12cb804..2cb53e5 100644
+--- a/src/player/BufferPlayer.h
++++ b/src/player/BufferPlayer.h
+@@ -17,6 +17,9 @@
+ #ifndef SRC_PLAYER_BUFFER_PLAYER_H_
+ #define SRC_PLAYER_BUFFER_PLAYER_H_
+ 
++#include <deque>
++#include <mutex>
++
+ #include "AbstractPlayer.h"
+ #include "PlayerTypes.h"
+ #include "mediaplayerclient/MediaPlayerClient.h"
+@@ -91,6 +94,10 @@ class BufferPlayer : public AbstractPlayer {
+     bool PauseInternal();
+     bool SeekInternal(const int64_t msecond);
+ 
++    static GstPadProbeReturn ChangeRate(GstPad* pad, GstPadProbeInfo* info,
++                                        gpointer user_data);
++    void AddRateProbe(GstPad* pad);
++
+     bool IsBufferAvailable(MEDIA_SRC_T* pAppSrcInfo, guint64 newBufferSize);
+     bool IsFeedPossible(MEDIA_SRC_T* pAppSrcInfo, guint64 bufferSize);
+ 
+@@ -136,6 +143,7 @@ class BufferPlayer : public AbstractPlayer {
+     GstElement* audioDecoder_ = nullptr;
+     GstElement* audioQueue_ = nullptr;
+     GstElement* audioConverter_ = nullptr;
++    GstElement* audioTempo_ = nullptr;
+     GstElement* audioSink_ = nullptr;
+     GstElement* aResampler_ = nullptr;
+     GstElement* audioVolume_ = nullptr;
+@@ -150,7 +158,6 @@ class BufferPlayer : public AbstractPlayer {
+ 
+     bool recEndOfStream_ = false;
+     bool feedPossible_ = false;
+-    bool shouldSetNewBaseTime_ = false;
+ 
+     guint64 currentPts_ = 0;
+     PIPELINE_STATE currentState_ = STOPPED_STATE;
+@@ -161,7 +168,15 @@ class BufferPlayer : public AbstractPlayer {
+     gmp::base::source_info_t sourceInfo_;
+     gchar* inputDumpFileName = nullptr;
+ 
+-    GstSegment segment_;
++    // A play rate and the media time from which it applies.
++    struct RateChange {
++      guint64 time;
++      double rate;
++    };
++    std::mutex rate_mutex_;
++    double pending_rate_ = 0;  // Not yet applied to a stream, 0 if none.
++    std::deque<RateChange> video_rate_changes_;
++    bool audio_ended_ = false;
+ };
+ 
+ }  // namespace player

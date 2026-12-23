@@ -1,0 +1,45 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] player: set the VP8 and VP9 caps on the buffer player's source
+
+The buffer player set the VP8 and VP9 caps on the app source's pad before the
+pipeline ran. Those caps are dropped, so avdec_vp9 failed on the first buffer
+with "negotiation problem" and VP9 never played. Set the caps on the app source
+instead, which sends them when it starts and again after a flush.
+
+The caps also always said 1920x1080. Use the size in the load data, and keep
+1920x1080 only when it gives none.
+
+Upstream-Status: Pending
+
+---
+diff --git a/src/player/BufferPlayer.cpp b/src/player/BufferPlayer.cpp
+index 21ed176..5dcb18f 100644
+--- a/src/player/BufferPlayer.cpp
++++ b/src/player/BufferPlayer.cpp
+@@ -1765,15 +1765,18 @@ void BufferPlayer::SetDecoderSpecificInfomation() {
+     }
+ 
+     if (videoSrcCaps != NULL) {
+-      // FIXME : After implementing VP9 parser, it will be collected
+-      gst_caps_set_simple(videoSrcCaps, "width", G_TYPE_INT, 1920,
+-                                        "height", G_TYPE_INT, 1080,
++      // Use the size the client loaded with. Fall back to 1080p, as before,
++      // when it gave none.
++      gint width = loadData_->width > 0 ? loadData_->width : 1920;
++      gint height = loadData_->height > 0 ? loadData_->height : 1080;
++      gst_caps_set_simple(videoSrcCaps, "width", G_TYPE_INT, width,
++                                        "height", G_TYPE_INT, height,
+                           NULL);
+-      GstPad *srcPad =
+-          gst_element_get_static_pad(videoSrcInfo_->pSrcElement, "src");
+-      gst_pad_set_caps(srcPad, videoSrcCaps);
+-      gst_pad_use_fixed_caps(srcPad);
+-      gst_object_unref(srcPad);
++      // Set on the source itself: caps set on its pad before the pipeline
++      // runs are dropped, and the decoder then fails with "not negotiated".
++      // appsrc sends these caps when it starts and again after a flush.
++      gst_app_src_set_caps(GST_APP_SRC(videoSrcInfo_->pSrcElement),
++                           videoSrcCaps);
+       gst_caps_unref(videoSrcCaps);
+     }
+   }

@@ -1,0 +1,26 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] player: convert the buffer player's video on raspberrypi5
+
+raspberrypi5 has no video converter configured, so the software decoders link
+to waylandsink directly. They output I420, which the compositor does not accept
+in shared memory buffers, and playback stops with "not-negotiated". Convert
+with videoconvert, as raspberrypi3 and qemux86 already do, on four threads.
+
+Upstream-Status: Pending
+
+---
+diff --git a/src/player/raspberrypi5/gst_elements.conf b/src/player/raspberrypi5/gst_elements.conf
+index 1e11b60..6d95909 100644
+--- a/src/player/raspberrypi5/gst_elements.conf
++++ b/src/player/raspberrypi5/gst_elements.conf
+@@ -17,7 +17,9 @@
+                              "default2"]
+             },
+             "video-sink" : {"name" : "waylandsink"},
+-            "video-converter" : "",
++            "video-converter" : {"name" : "videoconvert",
++                "properties" : {"n-threads" : 4}
++            },
+             "video-queue" : {"name" : ""},
+ 
+             "audio-codec-aac" : {"name" : "avdec_aac"},

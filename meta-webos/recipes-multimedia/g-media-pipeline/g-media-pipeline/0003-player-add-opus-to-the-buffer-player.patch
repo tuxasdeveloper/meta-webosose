@@ -1,0 +1,182 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] player: add Opus to the buffer player
+
+The buffer player built audio pipelines only for AAC, AC3, E-AC3, PCM and DTS,
+so a media source that feeds Opus packets, such as YouTube's VP9 and Opus
+streams, could not load. Add Opus with GStreamer's opusdec:
+
+- Each fed buffer is one Opus packet, so the decoder links to the app source
+  directly. opusparse is not used because it restamps buffers from 0 with the
+  sum of the packet durations, which loses the fed timestamps after a seek.
+- With an OpusHead in the load data's codec data, the source caps carry it as
+  the stream header, which gives opusdec the channel mapping and the pre-skip.
+  Without one the caps describe the load data's channels and rate. The caps
+  are set on the app source rather than on its pad: caps set on the pad before
+  the pipeline runs are dropped, and opusdec then fails with "decoder not
+  initialized".
+- The machine settings name opusdec for audio-codec-opus. It comes from the
+  opus option of gst-plugins-base.
+
+The resource requestor already maps codecs it does not list to the audio
+decoder resource.
+
+Upstream-Status: Pending
+
+---
+diff --git a/src/player/BufferPlayer.cpp b/src/player/BufferPlayer.cpp
+index 3eba1b3..21ed176 100644
+--- a/src/player/BufferPlayer.cpp
++++ b/src/player/BufferPlayer.cpp
+@@ -28,6 +28,7 @@
+ 
+ #include <gst/video/video.h>
+ #include <gst/app/gstappsrc.h>
++#include <gst/pbutils/codec-utils.h>
+ #include <gst/base/gstbasesrc.h>
+ #include <log/log.h>
+ #include <memory>
+@@ -920,6 +921,13 @@ bool BufferPlayer::AddAudioParserElement() {
+       GMP_DEBUG_PRINT("AAC Parser");
+       audioParser_ = gst_element_factory_make("aacparse", "aac-parse");
+       break;
++    case GMP_AUDIO_CODEC_OPUS:
++      // Each buffer is one Opus packet, framed by the demuxer, and the caps
++      // carry the OpusHead, so the decoder links to the source directly.
++      // opusparse is not used: it restamps buffers from 0 with the sum of the
++      // packet durations, which loses the fed timestamps after a seek.
++      GMP_DEBUG_PRINT("No Opus Parser");
++      return true;
+     default:
+       GMP_DEBUG_PRINT("Audio codec[%d] not supported", loadData_->audioCodec);
+       return false;
+@@ -955,6 +963,10 @@ bool BufferPlayer::AddAudioDecoderElement() {
+       GMP_DEBUG_PRINT("AAC Decoder");
+       audioDecoder_ = pf::ElementFactory::Create("custom", "audio-codec-aac");
+       break;
++    case GMP_AUDIO_CODEC_OPUS:
++      GMP_DEBUG_PRINT("Opus Decoder");
++      audioDecoder_ = pf::ElementFactory::Create("custom", "audio-codec-opus");
++      break;
+     default:
+       GMP_DEBUG_PRINT("Audio codec[%d] not supported", loadData_->audioCodec);
+       return false;
+@@ -1669,6 +1681,36 @@ gboolean BufferPlayer::SeekData(GstElement *gstAppSrc, guint64 position,
+   return true;
+ }
+ 
++// Caps for Opus packets fed one per buffer. With an OpusHead in |codecData|
++// (RFC 7845, section 5.1) the caps carry it as the stream header, which gives
++// opusdec the channel mapping and the pre-skip. Without one the caps describe
++// the load data's channels and rate, which covers mono and stereo.
++GstCaps* BufferPlayer::CreateOpusCaps() {
++  const guint8* head = loadData_->codecData;
++  const guint32 head_size = loadData_->codecDataSize;
++  if (head && head_size >= 19 && memcmp(head, "OpusHead", 8) == 0) {
++    GstBuffer* id_header = gst_buffer_new_memdup(head, head_size);
++    GstCaps* caps =
++        gst_codec_utils_opus_create_caps_from_header(id_header, NULL);
++    gst_buffer_unref(id_header);
++    if (caps) {
++      GMP_INFO_PRINT("Opus caps from OpusHead (%u bytes)", head_size);
++      return caps;
++    }
++    GMP_INFO_PRINT("Invalid OpusHead, using load data");
++  }
++
++  const guint8 channels = loadData_->channels ? loadData_->channels : 2;
++  const guint32 rate = loadData_->sampleRate ? loadData_->sampleRate : 48000;
++  if (channels > 2) {
++    GMP_INFO_PRINT("Opus with %u channels needs an OpusHead", channels);
++    return NULL;
++  }
++  GMP_INFO_PRINT("Opus caps: channels %u, rate %u", channels, rate);
++  return gst_codec_utils_opus_create_caps(rate, channels, 0, 1,
++                                          channels == 2 ? 1 : 0, NULL);
++}
++
+ void BufferPlayer::SetDecoderSpecificInfomation() {
+   GMP_DEBUG_PRINT("");
+ 
+@@ -1689,6 +1731,18 @@ void BufferPlayer::SetDecoderSpecificInfomation() {
+     }
+   }
+ 
++  if (audioSrcInfo_ && audioSrcInfo_->pSrcElement &&
++      loadData_->audioCodec == GMP_AUDIO_CODEC_OPUS) {
++    // Set on the source itself: caps set on its pad before the pipeline runs
++    // are dropped, and opusdec then fails with "decoder not initialized".
++    // appsrc sends these caps when it starts and again after a flush.
++    GstCaps* caps = CreateOpusCaps();
++    if (caps != NULL) {
++      gst_app_src_set_caps(GST_APP_SRC(audioSrcInfo_->pSrcElement), caps);
++      gst_caps_unref(caps);
++    }
++  }
++
+   if (videoSrcInfo_ && videoSrcInfo_->pSrcElement) {
+     GstCaps* videoSrcCaps = NULL;
+     switch (loadData_->videoCodec) {
+diff --git a/src/player/BufferPlayer.h b/src/player/BufferPlayer.h
+index f0c64a5..12cb804 100644
+--- a/src/player/BufferPlayer.h
++++ b/src/player/BufferPlayer.h
+@@ -109,6 +109,7 @@ class BufferPlayer : public AbstractPlayer {
+                              gpointer userData);
+ 
+     void SetDecoderSpecificInfomation();
++    GstCaps* CreateOpusCaps();
+ 
+     base::source_info_t GetSourceInfo(const MEDIA_LOAD_DATA_T* loadData);
+     void SetAppSrcProperties(MEDIA_SRC_T* pAppSrcInfo, guint64 bufferMaxLevel);
+diff --git a/src/player/qemux86/gst_elements.conf b/src/player/qemux86/gst_elements.conf
+index a9a731c..fe78c0e 100644
+--- a/src/player/qemux86/gst_elements.conf
++++ b/src/player/qemux86/gst_elements.conf
+@@ -37,7 +37,7 @@
+             "audio-codec-gsm_ms" : {"name" : ""},
+             "audio-codec-pcm_s16be" : {"name" : ""},
+             "audio-codec-pcm_s24be" : {"name" : ""},
+-            "audio-codec-opus" : {"name" : ""},
++            "audio-codec-opus" : {"name" : "opusdec"},
+             "audio-codec-eac3" : {"name" : "avdec_ac3"},
+             "audio-codec-pcm_alaw" : {"name" : ""},
+             "audio-codec-alac" : {"name" : ""},
+diff --git a/src/player/raspberrypi3/gst_elements.conf b/src/player/raspberrypi3/gst_elements.conf
+index 6c2176d..26fa38d 100644
+--- a/src/player/raspberrypi3/gst_elements.conf
++++ b/src/player/raspberrypi3/gst_elements.conf
+@@ -32,7 +32,7 @@
+             "audio-codec-gsm_ms" : {"name" : ""},
+             "audio-codec-pcm_s16be" : {"name" : ""},
+             "audio-codec-pcm_s24be" : {"name" : ""},
+-            "audio-codec-opus" : {"name" : ""},
++            "audio-codec-opus" : {"name" : "opusdec"},
+             "audio-codec-eac3" : {"name" : "avdec_ac3"},
+             "audio-codec-pcm_alaw" : {"name" : ""},
+             "audio-codec-alac" : {"name" : ""},
+diff --git a/src/player/raspberrypi4/gst_elements.conf b/src/player/raspberrypi4/gst_elements.conf
+index 1b60f26..e3c88fd 100644
+--- a/src/player/raspberrypi4/gst_elements.conf
++++ b/src/player/raspberrypi4/gst_elements.conf
+@@ -31,7 +31,7 @@
+             "audio-codec-gsm_ms" : {"name" : ""},
+             "audio-codec-pcm_s16be" : {"name" : ""},
+             "audio-codec-pcm_s24be" : {"name" : ""},
+-            "audio-codec-opus" : {"name" : ""},
++            "audio-codec-opus" : {"name" : "opusdec"},
+             "audio-codec-eac3" : {"name" : "avdec_ac3"},
+             "audio-codec-pcm_alaw" : {"name" : ""},
+             "audio-codec-alac" : {"name" : ""},
+diff --git a/src/player/raspberrypi5/gst_elements.conf b/src/player/raspberrypi5/gst_elements.conf
+index f4ac1a3..1e11b60 100644
+--- a/src/player/raspberrypi5/gst_elements.conf
++++ b/src/player/raspberrypi5/gst_elements.conf
+@@ -31,7 +31,7 @@
+             "audio-codec-gsm_ms" : {"name" : ""},
+             "audio-codec-pcm_s16be" : {"name" : ""},
+             "audio-codec-pcm_s24be" : {"name" : ""},
+-            "audio-codec-opus" : {"name" : ""},
++            "audio-codec-opus" : {"name" : "opusdec"},
+             "audio-codec-eac3" : {"name" : "avdec_ac3"},
+             "audio-codec-pcm_alaw" : {"name" : ""},
+             "audio-codec-alac" : {"name" : ""},
