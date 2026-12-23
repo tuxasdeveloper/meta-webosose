@@ -10,7 +10,7 @@ LIC_FILES_CHKSUM = " \
 "
 
 WEBOS_VERSION = "1.0.0-33_7fa0b6f1caa10d35238a409ef2e05f4c5b102323"
-PR = "r15"
+PR = "r16"
 
 inherit webos_component
 inherit webos_enhanced_submissions
@@ -29,6 +29,9 @@ RDEPENDS:${PN} = "${VIRTUAL-RUNTIME_pdm} db8"
 
 SRC_URI = "${WEBOSOSE_GIT_REPO_COMPLETE} \
     file://0001-Fix-build-with-gcc-14.patch \
+    file://0002-Give-each-local-folder-its-own-cache.patch \
+    file://0003-Finish-the-scan-of-a-folder-that-lost-all-its-files.patch \
+    file://storage.conf \
 "
 
 inherit webos_systemd
@@ -40,4 +43,10 @@ WEBOS_SYSTEMD_SERVICE = "com.webos.service.mediaindexer.service"
 # http://collab.lge.com/main/pages/viewpage.action?pageId=2031668745
 do_install:append() {
     rm ${D}${sysconfdir}/systemd/system/com.webos.service.mediaindexer.service
+
+    # The local folders to index
+    install -d ${D}${systemd_system_unitdir}/com.webos.service.mediaindexer.service.d
+    install -m 0644 ${UNPACKDIR}/storage.conf ${D}${systemd_system_unitdir}/com.webos.service.mediaindexer.service.d/
 }
+
+FILES:${PN} += "${systemd_system_unitdir}/com.webos.service.mediaindexer.service.d"

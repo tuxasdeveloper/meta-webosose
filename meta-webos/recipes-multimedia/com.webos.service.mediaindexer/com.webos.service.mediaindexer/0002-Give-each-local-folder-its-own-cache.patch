@@ -1,0 +1,84 @@
+From 8b10ef1f326d3b73c85942e205a8812f48910f79 Mon Sep 17 00:00:00 2001
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Date: Wed, 23 Dec 2026 09:09:47 +0530
+Subject: [PATCH] Give each local folder its own cache
+
+Local folders have no uuid, so all folders in STORAGE_DEVS shared the file
+/media/.cache/cache.json. The scan of one folder then took the files of the
+other for deleted ones: it removed their thumbnails and asked the database to
+delete them.
+
+Upstream-Status: Pending
+---
+ src/cache/cachemanager.cpp | 22 +++++++++++++++++++---
+ src/cache/cachemanager.h   |  3 +++
+ 2 files changed, 22 insertions(+), 3 deletions(-)
+
+diff --git a/src/cache/cachemanager.cpp b/src/cache/cachemanager.cpp
+index fa61a21..cb10fe2 100644
+--- a/src/cache/cachemanager.cpp
++++ b/src/cache/cachemanager.cpp
+@@ -16,6 +16,8 @@
+ 
+ #include "cachemanager.h"
+ 
++#include <algorithm>
++
+ std::unique_ptr<CacheManager> CacheManager::instance_;
+ 
+ CacheManager *CacheManager::instance()
+@@ -39,6 +41,18 @@ CacheManager::~CacheManager()
+     caches_.clear();
+ }
+ 
++std::string CacheManager::getCacheName(const std::string& devUri, const std::string& uuid)
++{
++    if (!uuid.empty())
++        return uuid;
++
++    // Local folders have no uuid. Each needs a cache of its own all the same:
++    // a scan takes the files that are only in the cache for deleted ones.
++    std::string name = devUri;
++    std::replace(name.begin(), name.end(), '/', '_');
++    return name;
++}
++
+ std::shared_ptr<Cache> CacheManager::createCache(const std::string& devUri, const std::string& uuid)
+ {
+     std::lock_guard<std::mutex> lock(mutex_);
+@@ -48,8 +62,9 @@ std::shared_ptr<Cache> CacheManager::createCache(const std::string& devUri, cons
+         return iter->second;
+     }
+     */
+-    createCacheDirectory(uuid);
+-    std::string cachePath = CACHE_DIRECTORY + uuid + std::string("/") + std::string(CACHE_JSONFILE);
++    std::string cacheName = getCacheName(devUri, uuid);
++    createCacheDirectory(cacheName);
++    std::string cachePath = CACHE_DIRECTORY + cacheName + std::string("/") + std::string(CACHE_JSONFILE);
+     auto cache = std::make_shared<Cache>(cachePath);
+     caches_.emplace(devUri, cache);
+     return cache;
+@@ -79,7 +94,8 @@ bool CacheManager::generateCacheFile(const std::string& devUri,
+ std::shared_ptr<Cache> CacheManager::readCache(const std::string& devUri, const std::string& uuid)
+ {
+     std::lock_guard<std::mutex> lock(mutex_);
+-    std::string cachePath = CACHE_DIRECTORY + uuid + std::string("/") + std::string(CACHE_JSONFILE);
++    std::string cachePath = CACHE_DIRECTORY + getCacheName(devUri, uuid) + std::string("/") +
++        std::string(CACHE_JSONFILE);
+     auto cache = std::make_shared<Cache>(cachePath);
+     bool ret = cache->readCache();
+     if (!ret) {
+diff --git a/src/cache/cachemanager.h b/src/cache/cachemanager.h
+index 9238efe..c7c1707 100644
+--- a/src/cache/cachemanager.h
++++ b/src/cache/cachemanager.h
+@@ -43,6 +43,9 @@ public:
+     /// Singleton
+     CacheManager(std::string confPath);
+ 
++    /// Name of the device's directory in CACHE_DIRECTORY
++    static std::string getCacheName(const std::string& devUri, const std::string& uuid);
++
+     /// media item cache path
+     std::string cachePath_;
+ 

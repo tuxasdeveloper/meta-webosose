@@ -1,0 +1,28 @@
+From d7149df5ef0298682e65ea8bbb3e0dbfff8597c5 Mon Sep 17 00:00:00 2001
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Date: Wed, 23 Dec 2026 09:12:53 +0530
+Subject: [PATCH] Finish the scan of a folder that lost all its files
+
+With no files left, needDirtyFlushed() compared 0 with 0. The deletions, which
+wait in the same buffer, were then sent as unflagDirty and counted as processed
+instead of removed. The device stayed in the scanning state, and
+requestMediaScan blocked the service until its timeout of 10 seconds.
+
+Upstream-Status: Pending
+---
+ src/device.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/device.cpp b/src/device.cpp
+index c3418c2..afcd7ee 100644
+--- a/src/device.cpp
++++ b/src/device.cpp
+@@ -425,7 +425,7 @@ bool Device::needFlushed()
+ bool Device::needDirtyFlushed()
+ {
+     std::unique_lock lock(lock_);
+-    return totalItemCount_ == dirtyCount_;
++    return dirtyCount_ > 0 && totalItemCount_ == dirtyCount_;
+ }
+ 
+ bool Device::needFlushedForRemove()
