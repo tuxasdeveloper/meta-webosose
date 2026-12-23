@@ -42,7 +42,8 @@ VIRTUAL-RUNTIME_com.webos.service.flowmanager ?= "com.webos.service.flowmanager"
 VIRTUAL-RUNTIME_com.webos.service.flowmanager:armv4 = ""
 VIRTUAL-RUNTIME_com.webos.service.flowmanager:armv5 = ""
 
-VIRTUAL-RUNTIME_com.webos.app.mediagallery ?= "${@bb.utils.contains_any('DISTRO_FEATURES', 'vulkan opengl', 'com.webos.app.mediagallery', '', d)}"
+# This one is a Qt app; meta-webos-flutter has another without Qt.
+VIRTUAL-RUNTIME_com.webos.app.mediagallery ?= "${@bb.utils.contains('DISTRO_FEATURES', 'webos-qt', bb.utils.contains_any('DISTRO_FEATURES', 'vulkan opengl', 'com.webos.app.mediagallery', '', d), '', d)}"
 
 VIRTUAL-RUNTIME_com.webos.app.notification ?= "com.webos.app.notification"
 VIRTUAL-RUNTIME_com.webos.app.notification:armv4 = ""
@@ -76,7 +77,7 @@ RDEPENDS:${PN} = " \
     luna-init \
     nodejs-module-webos-service \
     pacrunner \
-    qml-app-components \
+    ${@bb.utils.contains('DISTRO_FEATURES', 'webos-qt', 'qml-app-components', '', d)} \
     sleepd \
     webos-nettools \
     ${VIRTUAL-RUNTIME_appinstalld} \

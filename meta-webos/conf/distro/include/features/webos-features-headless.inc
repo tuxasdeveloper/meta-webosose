@@ -15,8 +15,10 @@ WEBOS_DISTRO_FEATURES_NETWORKING += "nfs zeroconf"
 WEBOS_DISTRO_FEATURES_EXTENDED = "webos-essential"
 DISTRO_FEATURES:append = " ${WEBOS_DISTRO_FEATURES_EXTENDED}"
 
-# This one is needed for native as well, use separate variable for that
-WEBOS_DISTRO_FEATURES_QT ?= "webos-qt"
+# This one is needed for native as well, use separate variable for that.
+# With Weston and the LVGL keyboard (see webos-preferred-providers.inc) nothing
+# in the image needs Qt.
+WEBOS_DISTRO_FEATURES_QT ?= "${@'' if d.getVar('WEBOS_SURFACE_MANAGER') == 'weston' and d.getVar('WEBOS_KEYBOARD') == 'lvgl' else 'webos-qt'}"
 
 # Also have to add webos-qt to distro features native and nativesdk, if not
 # | ERROR: Required build target 'nativesdk-packagegroup-sdk-host' has no buildable providers.

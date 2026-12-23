@@ -1,0 +1,12 @@
+{
+    "surfacemanager.devutility": [
+        "com.webos.surfacemanager/captureCompositorOutput"
+    ],
+    "surfacemanager.operation": [
+        "com.webos.surfacemanager/setAppMirroring"
+    ],
+    "surfacemanager.query": [
+        "com.webos.surfacemanager/getAppMirroring",
+        "com.webos.surfacemanager/getForegroundAppInfo"
+    ]
+}

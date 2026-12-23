@@ -40,7 +40,11 @@ PREFERRED_PROVIDER_jpeg-native = "libjpeg-turbo-native"
 
 PREFERRED_PROVIDER_stat = "busybox"
 VIRTUAL-RUNTIME_stat = "busybox"
-VIRTUAL-RUNTIME_webos-ime = "imemanager"
+
+# The on-screen keyboard: "qt" for imemanager with Maliit, or "lvgl" for
+# webos-keyboard, which needs no Qt but has no Chinese and no Japanese.
+WEBOS_KEYBOARD ??= "${@'lvgl' if d.getVar('WEBOS_SURFACE_MANAGER') == 'weston' else 'qt'}"
+VIRTUAL-RUNTIME_webos-ime = "${@'webos-keyboard' if d.getVar('WEBOS_KEYBOARD') == 'lvgl' else 'imemanager'}"
 
 VIRTUAL-RUNTIME_bluetooth_service ?= "${@bb.utils.contains('DISTRO_FEATURES', 'bluetooth', 'com.webos.service.bluetooth2', '', d)}"
 
@@ -114,11 +118,15 @@ PREFERRED_PROVIDER_virtual/webappmanager-webos ?= "wam${WEBRUNTIME_TOOLCHAIN}"
 
 VIRTUAL-RUNTIME_ntp = "ntp sntp"
 
-# Options: luna-surface-manager, auto-luna-surface-manager
-VIRTUAL-RUNTIME_surface-manager = "luna-surfacemanager-base"
-VIRTUAL-RUNTIME_surface-manager-conf = "auto-luna-surface-manager"
-VIRTUAL-RUNTIME_surface-manager-extension = "auto-luna-surface-manager"
-VIRTUAL-RUNTIME_surface-manager-tests = "${@bb.utils.contains_any('DISTRO_FEATURES', 'vulkan opengl', 'luna-surfacemanager-base-tests', '', d)}"
+# The compositor: "qt" for luna-surfacemanager, or "weston" for Weston with the
+# webOS shell, which needs no Qt.
+WEBOS_SURFACE_MANAGER ??= "qt"
+
+# Options: luna-surface-manager, auto-luna-surface-manager, weston-webos-shell
+VIRTUAL-RUNTIME_surface-manager = "${@'weston-webos-shell' if d.getVar('WEBOS_SURFACE_MANAGER') == 'weston' else 'luna-surfacemanager-base'}"
+VIRTUAL-RUNTIME_surface-manager-conf = "${@'' if d.getVar('WEBOS_SURFACE_MANAGER') == 'weston' else 'auto-luna-surface-manager'}"
+VIRTUAL-RUNTIME_surface-manager-extension = "${@'' if d.getVar('WEBOS_SURFACE_MANAGER') == 'weston' else 'auto-luna-surface-manager'}"
+VIRTUAL-RUNTIME_surface-manager-tests = "${@'' if d.getVar('WEBOS_SURFACE_MANAGER') == 'weston' else bb.utils.contains_any('DISTRO_FEATURES', 'vulkan opengl', 'luna-surfacemanager-base-tests', '', d)}"
 
 # Options: com.webos.service.pdm, physical-device-manager, physical-device-manager2
 VIRTUAL-RUNTIME_pdm = "com.webos.service.pdm"
