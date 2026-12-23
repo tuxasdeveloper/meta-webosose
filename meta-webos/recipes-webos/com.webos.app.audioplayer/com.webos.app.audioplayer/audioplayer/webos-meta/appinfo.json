@@ -1,0 +1,33 @@
+{
+	"id": "com.webos.app.audioplayer",
+	"version": "1.0.0",
+	"vendor": "webOS OSE",
+	"type": "web",
+	"main": "index.html",
+	"title": "Audio Player",
+	"icon": "icon.png",
+	"miniicon": "icon-mini.png",
+	"largeIcon": "icon-large.png",
+	"visible": true,
+	"lockable": false,
+	"noSplashOnLaunch": true,
+	"supportQuickStart": false,
+	"enableBackgroundRun": true,
+	"trustLevel": "trusted",
+	"requiredPermissions": [
+		"audio.operation",
+		"media.operation",
+		"mediacontroller.operation",
+		"mediaindexer.operation",
+		"mediapipeline.resourcemanagement",
+		"mediapipeline.operation",
+		"session.management",
+		"sleep.management",
+		"physicaldevice.management",
+		"physicaldevice.query"
+	],
+	"accessibility": {
+		"supportsAudioGuidance": true
+	},
+	"uiRevision": 1
+}

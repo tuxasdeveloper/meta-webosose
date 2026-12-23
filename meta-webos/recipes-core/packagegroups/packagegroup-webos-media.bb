@@ -33,6 +33,7 @@ RDEPENDS:${PN} = " \
 
 # Add to webos distro only
 RDEPENDS:${PN}:append:webos = " \
+    com.webos.app.audioplayer \
     com.webos.app.videoplayer \
 "
 

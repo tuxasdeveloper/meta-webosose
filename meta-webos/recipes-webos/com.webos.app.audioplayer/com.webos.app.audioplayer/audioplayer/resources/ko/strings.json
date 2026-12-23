@@ -1,0 +1,13 @@
+{
+	"Audio Player": "오디오 플레이어",
+	"Now playing": "지금 재생 중",
+	"No audio files found": "오디오 파일이 없습니다",
+	"No storage device found": "저장 장치가 없습니다",
+	"This file cannot be played.": "이 파일을 재생할 수 없습니다.",
+	"Position": "재생 위치",
+	"Previous": "이전",
+	"Next": "다음",
+	"Play": "재생",
+	"Pause": "일시 정지",
+	"Repeat": "반복"
+}
