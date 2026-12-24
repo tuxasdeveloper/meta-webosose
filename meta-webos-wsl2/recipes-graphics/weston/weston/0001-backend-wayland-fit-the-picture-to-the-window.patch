@@ -1,0 +1,466 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] backend-wayland: fit the picture to the window
+
+Weston resizes its output with the window. webOS apps expect the size of a
+screen that never changes, and draw for it.
+
+With --fit-window the output keeps its size, and only its picture is scaled to
+the window, by the matrix of the output, so damage and input follow it:
+
+- The window opens at 85 % of the screen, without the space that the shape of
+  the output would leave free. Fullscreen has black bars there.
+- F11 switches between window and fullscreen, also with the pointer elsewhere.
+- Each change repaints the whole window. The edges of a part rarely fall on
+  whole pixels when scaled, and left a seam.
+
+It needs the GL renderer.
+
+Upstream-Status: Inappropriate [webOS on WSL2]
+Signed-off-by: Tux Developer <tuxasdeveloper@gmail.com>
+---
+diff -ruN a/frontend/main.c b/frontend/main.c
+--- a/frontend/main.c
++++ b/frontend/main.c
+@@ -821,6 +821,7 @@
+ 		"  --use-pixman\t\tUse the pixman (CPU) renderer (deprecated alias for --renderer=pixman)\n"
+ 		"  --output-count=COUNT\tCreate multiple outputs\n"
+ 		"  --sprawl\t\tCreate one fullscreen output for every parent output\n"
++		"  --fit-window\t\tKeep the size of the output and scale it to the window\n"
+ 		"  --display=DISPLAY\tWayland display to connect to\n\n");
+ #endif
+ 
+@@ -4913,6 +4914,7 @@
+ 		{ WESTON_OPTION_INTEGER, "output-count", 0, &count },
+ 		{ WESTON_OPTION_BOOLEAN, "fullscreen", 0, &config.fullscreen },
+ 		{ WESTON_OPTION_BOOLEAN, "sprawl", 0, &config.sprawl },
++		{ WESTON_OPTION_BOOLEAN, "fit-window", 0, &config.fit_window },
+ 	};
+ 
+ 	parse_options(wayland_options, ARRAY_LENGTH(wayland_options), argc, argv);
+diff -ruN a/include/libweston/backend-wayland.h b/include/libweston/backend-wayland.h
+--- a/include/libweston/backend-wayland.h
++++ b/include/libweston/backend-wayland.h
+@@ -44,6 +44,8 @@
+ 	bool fullscreen;
+ 	char *cursor_theme;
+ 	int cursor_size;
++	/** Keep the size of the output and scale its picture to the window */
++	bool fit_window;
+ };
+ 
+ #ifdef  __cplusplus
+diff -ruN a/include/libweston/libweston.h b/include/libweston/libweston.h
+--- a/include/libweston/libweston.h
++++ b/include/libweston/libweston.h
+@@ -583,6 +583,10 @@
+ 
+ 	/** fifo_v1 - list of surfaces to clear next repaint */
+ 	struct wl_list fifo_barrier_surfaces;
++
++	/** Scale of the picture inside a parent window, 0 for none. Only
++	 * weston_output::matrix has it; clients never learn of it. */
++	double fit_scale_x, fit_scale_y;
+ };
+ 
+ enum weston_pointer_motion_mask {
+diff -ruN a/libweston/backend.h b/libweston/backend.h
+--- a/libweston/backend.h
++++ b/libweston/backend.h
+@@ -196,6 +196,9 @@
+ weston_output_damage(struct weston_output *output);
+ 
+ void
++weston_output_update_matrix(struct weston_output *output);
++
++void
+ weston_output_release(struct weston_output *output);
+ 
+ void
+diff -ruN a/libweston/backend-wayland/wayland.c b/libweston/backend-wayland/wayland.c
+--- a/libweston/backend-wayland/wayland.c
++++ b/libweston/backend-wayland/wayland.c
+@@ -96,6 +96,7 @@
+ 
+ 	bool sprawl_across_outputs;
+ 	bool fullscreen;
++	bool fit_window;
+ 
+ 	struct theme *theme;
+ 	struct wl_cursor_theme *cursor_theme;
+@@ -145,6 +146,11 @@
+ 	struct weston_mode mode;
+ 	struct weston_mode native_mode;
+ 
++	/* With fit_window: the size inside the frame, and what it was before
++	 * the window went fullscreen. */
++	struct weston_size window;
++	struct weston_size restore;
++
+ 	struct wl_callback *frame_cb;
+ };
+ 
+@@ -498,6 +504,11 @@
+ 
+ 	weston_output_flush_damage_for_primary_plane(output_base, &damage);
+ 
++	/* The edges of a part rarely fall on whole pixels when the picture is
++	 * scaled, and would leave a seam. */
++	if (output->backend->fit_window)
++		pixman_region32_copy(&damage, &output_base->region);
++
+ 	output->frame_cb = wl_surface_frame(output->parent.surface);
+ 	wl_callback_add_listener(output->frame_cb, &frame_listener, output);
+ 
+@@ -863,14 +874,94 @@
+ 	return renderer->pixman->output_create(&output->base, &options);
+ }
+ 
++/* The largest size with the shape of the output that fits into this one. */
++static struct weston_size
++wayland_output_fit(struct wayland_output *output, int width, int height)
++{
++	const struct weston_mode *mode = output->base.current_mode;
++	struct weston_size size;
++
++	width = CLIP(width, WINDOW_MIN_WIDTH, WINDOW_MAX_WIDTH);
++	height = CLIP(height, WINDOW_MIN_HEIGHT, WINDOW_MAX_HEIGHT);
++
++	if ((int64_t)width * mode->height > (int64_t)height * mode->width) {
++		size.width = (int64_t)height * mode->width / mode->height;
++		size.height = height;
++	} else {
++		size.width = width;
++		size.height = (int64_t)width * mode->height / mode->width;
++	}
++	size.width = MAX(size.width, 1);
++	size.height = MAX(size.height, 1);
++
++	return size;
++}
++
++/* The first size of the window: most of the screen it opens on. */
++static void
++wayland_output_init_window_size(struct wayland_output *output)
++{
++	struct wayland_parent_output *poutput;
++	int width = output->base.current_mode->width;
++	int height = output->base.current_mode->height;
++
++	wl_list_for_each(poutput, &output->backend->parent.output_list, link) {
++		int scale = MAX(poutput->scale, 1);
++
++		if (!poutput->current_mode)
++			continue;
++		width = poutput->current_mode->width / scale * 85 / 100;
++		height = poutput->current_mode->height / scale * 85 / 100;
++		break;
++	}
++
++	output->window = wayland_output_fit(output, width, height);
++	output->restore = output->window;
++}
++
++/*
++ * Scales the picture into the area, and centers it there. What it leaves free
++ * turns black.
++ */
++static void
++wayland_output_fit_area(struct wayland_output *output,
++			const struct weston_size *fb_size,
++			struct weston_geometry *area)
++{
++	static uint32_t black = 0xff000000;
++	const struct weston_renderer *renderer =
++		output->base.compositor->renderer;
++	const struct weston_mode *mode = output->base.current_mode;
++	struct weston_size size;
++
++	if (!output->frame) {
++		size = wayland_output_fit(output, area->width, area->height);
++		area->x += (area->width - size.width) / 2;
++		area->y += (area->height - size.height) / 2;
++		area->width = size.width;
++		area->height = size.height;
++
++		for (unsigned i = 0; i < 4; i++)
++			renderer->output_set_border(&output->base, i, 1, 1, 1,
++						    (unsigned char *)&black);
++	}
++
++	output->base.fit_scale_x = (double)area->width / mode->width;
++	output->base.fit_scale_y = (double)area->height / mode->height;
++	weston_output_update_matrix(&output->base);
++	weston_output_damage(&output->base);
++}
++
+ static void
+ wayland_output_resize_surface(struct wayland_output *output)
+ {
+ 	struct wayland_backend *b = output->backend;
+ 	/* Defaults for without frame: */
+ 	struct weston_size fb_size = {
+-		.width = output->base.current_mode->width,
+-		.height = output->base.current_mode->height
++		.width = b->fit_window ? output->window.width :
++					 output->base.current_mode->width,
++		.height = b->fit_window ? output->window.height :
++					  output->base.current_mode->height
+ 	};
+ 	struct weston_geometry area = {
+ 		.x = 0,
+@@ -915,12 +1006,15 @@
+ 
+ #ifdef ENABLE_EGL
+ 	if (output->gl.egl_window) {
++		/* These will need to be re-created due to the resize */
++		weston_renderer_borders_fini(&output->borders, &output->base);
++
++		if (b->fit_window)
++			wayland_output_fit_area(output, &fb_size, &area);
++
+ 		wl_egl_window_resize(output->gl.egl_window,
+ 				     fb_size.width, fb_size.height, 0, 0);
+ 		weston_renderer_resize_output(&output->base, &fb_size, &area);
+-
+-		/* These will need to be re-created due to the resize */
+-		weston_renderer_borders_fini(&output->borders, &output->base);
+ 	} else
+ #endif
+ #ifdef ENABLE_VULKAN
+@@ -967,6 +1061,9 @@
+ 	if (output->keyboard_count)
+ 		frame_set_flag(output->frame, FRAME_FLAG_ACTIVE);
+ 
++	if (b->fit_window)
++		output->window = output->restore;
++
+ 	wayland_output_resize_surface(output);
+ 
+ 	if (output->parent.xdg_toplevel) {
+@@ -985,6 +1082,7 @@
+ 	if (output->frame) {
+ 		frame_destroy(output->frame);
+ 		output->frame = NULL;
++		output->restore = output->window;
+ 	}
+ 
+ 	wayland_output_resize_surface(output);
+@@ -1089,6 +1187,27 @@
+ 	handle_xdg_surface_configure
+ };
+ 
++/* The parent gave the window another size: only the scale changes. */
++static void
++wayland_output_window_resized(struct wayland_output *output,
++			      int width, int height)
++{
++	struct weston_size size = { .width = width, .height = height };
++
++	/* A window may be smaller than what the parent offers, and so has no
++	 * black bars. */
++	if (output->frame)
++		size = wayland_output_fit(output, width, height);
++
++	if (!output->gl.egl_window || (size.width == output->window.width &&
++				       size.height == output->window.height))
++		return;
++
++	output->window = size;
++	wayland_output_resize_surface(output);
++	weston_output_schedule_repaint(&output->base);
++}
++
+ static void
+ handle_xdg_toplevel_configure(void *data, struct xdg_toplevel *toplevel,
+ 			  int32_t width, int32_t height,
+@@ -1111,6 +1230,11 @@
+ 			height -= top + bottom;
+ 		}
+ 
++		if (output->backend->fit_window) {
++			wayland_output_window_resized(output, width, height);
++			return;
++		}
++
+ 		if (output->native_mode.width != width ||
+ 		    output->native_mode.height != height)
+ 			should_send_resize = true;
+@@ -1214,6 +1338,9 @@
+ 	if (ret < 0)
+ 		return -1;
+ 
++	if (b->fit_window)
++		wayland_output_init_window_size(output);
++
+ 	switch (renderer->type) {
+ 	case WESTON_RENDERER_PIXMAN:
+ 		if (wayland_output_init_pixman_renderer(output) < 0)
+@@ -1338,7 +1465,11 @@
+ 		return NULL;
+ 	}
+ 
+-	if (asprintf(&title, "%s - %s", WINDOW_TITLE, name) < 0) {
++	if (b->fit_window)
++		title = strdup("webOS OSE");
++	else if (asprintf(&title, "%s - %s", WINDOW_TITLE, name) < 0)
++		title = NULL;
++	if (!title) {
+ 		free(output);
+ 		return NULL;
+ 	}
+@@ -2513,9 +2644,25 @@
+ 	}
+ }
+ 
++static void
++wayland_parent_output_done(void *data, struct wl_output *wl_output_proxy)
++{
++}
++
++static void
++wayland_parent_output_scale(void *data, struct wl_output *wl_output_proxy,
++			    int32_t scale)
++{
++	struct wayland_parent_output *output = data;
++
++	output->scale = scale;
++}
++
+ static const struct wl_output_listener output_listener = {
+ 	wayland_parent_output_geometry,
+-	wayland_parent_output_mode
++	wayland_parent_output_mode,
++	wayland_parent_output_done,
++	wayland_parent_output_scale
+ };
+ 
+ static void
+@@ -2537,7 +2684,8 @@
+ };
+ 
+ static void
+-wayland_backend_register_output(struct wayland_backend *b, uint32_t id)
++wayland_backend_register_output(struct wayland_backend *b, uint32_t id,
++				uint32_t version)
+ {
+ 	struct wayland_parent_output *output;
+ 
+@@ -2548,7 +2696,8 @@
+ 	output->backend = b;
+ 	output->id = id;
+ 	output->global = wl_registry_bind(b->parent.registry, id,
+-					  &wl_output_interface, 1);
++					  &wl_output_interface,
++					  MIN(version, 2));
+ 	if (!output->global) {
+ 		free(output);
+ 		return;
+@@ -2556,7 +2705,7 @@
+ 
+ 	wl_output_add_listener(output->global, &output_listener, output);
+ 
+-	output->scale = 0;
++	output->scale = 1;
+ 	output->transform = WL_OUTPUT_TRANSFORM_NORMAL;
+ 	output->physical.subpixel = WL_OUTPUT_SUBPIXEL_UNKNOWN;
+ 	wl_list_init(&output->mode_list);
+@@ -2623,7 +2772,7 @@
+ 	} else if (strcmp(interface, "wl_seat") == 0) {
+ 		display_start_add_seat(b, name, version);
+ 	} else if (strcmp(interface, "wl_output") == 0) {
+-		wayland_backend_register_output(b, name);
++		wayland_backend_register_output(b, name, version);
+ 	} else if (strcmp(interface, "wl_shm") == 0) {
+ 		b->parent.shm =
+ 			wl_registry_bind(registry, name, &wl_shm_interface, 1);
+@@ -2773,20 +2922,26 @@
+ {
+ 	struct wayland_backend *b = data;
+ 	struct wayland_input *input = NULL;
++	struct wayland_output *output;
+ 
+ 	wl_list_for_each(input, &b->input_list, link)
+ 		if (&input->base == keyboard->seat)
+ 			break;
+ 
+-	if (!input || !input->output)
++	if (!input)
+ 		return;
+ 
+-	if (input->output->frame)
+-		wayland_output_set_fullscreen(input->output, 0, NULL);
++	/* The pointer can be somewhere else. */
++	output = input->keyboard_focus ? input->keyboard_focus : input->output;
++	if (!output)
++		return;
++
++	if (output->frame)
++		wayland_output_set_fullscreen(output, 0, NULL);
+ 	else
+-		wayland_output_set_windowed(input->output);
++		wayland_output_set_windowed(output);
+ 
+-	weston_output_schedule_repaint(&input->output->base);
++	weston_output_schedule_repaint(&output->base);
+ }
+ 
+ static struct wayland_backend *
+@@ -2892,6 +3047,14 @@
+ 		goto err_display;
+ 	}
+ 
++	b->fit_window = new_config->fit_window;
++	if (b->fit_window &&
++	    compositor->renderer->type != WESTON_RENDERER_GL) {
++		weston_log("Only the GL renderer can fit the picture to the "
++			   "window; the window gets the size of the output.\n");
++		b->fit_window = false;
++	}
++
+ 	b->base.shutdown = wayland_shutdown;
+ 	b->base.destroy = wayland_destroy;
+ 	b->base.create_output = wayland_output_create;
+@@ -3005,6 +3168,9 @@
+ 	weston_compositor_add_key_binding(compositor, KEY_F,
+ 				          MODIFIER_CTRL | MODIFIER_ALT,
+ 				          fullscreen_binding, b);
++	if (b->fit_window)
++		weston_compositor_add_key_binding(compositor, KEY_F11, 0,
++						  fullscreen_binding, b);
+ 	return 0;
+ 
+ err_outputs:
+diff -ruN a/libweston/compositor.c b/libweston/compositor.c
+--- a/libweston/compositor.c
++++ b/libweston/compositor.c
+@@ -7294,7 +7294,7 @@
+ 	weston_matrix_transform_region(dst, &output->matrix, src);
+ }
+ 
+-WESTON_EXPORT_FOR_TESTS void
++WL_EXPORT void
+ weston_output_update_matrix(struct weston_output *output)
+ {
+ 	WESTON_TRACE_FUNC();
+@@ -7305,6 +7305,9 @@
+ 				     output->pos.c.x, output->pos.c.y,
+ 				     output->width, output->height,
+ 				     output->current_scale);
++	if (output->fit_scale_x > 0 && output->fit_scale_y > 0)
++		weston_matrix_scale(&output->matrix, output->fit_scale_x,
++				    output->fit_scale_y, 1);
+ 
+ 	weston_matrix_invert(&output->inverse_matrix, &output->matrix);
+ }
+diff -ruN a/libweston/libweston-internal.h b/libweston/libweston-internal.h
+--- a/libweston/libweston-internal.h
++++ b/libweston/libweston-internal.h
+@@ -773,8 +773,6 @@
+ weston_surface_build_buffer_matrix(const struct weston_surface *surface,
+ 				   struct weston_matrix *matrix);
+ 
+-void
+-weston_output_update_matrix(struct weston_output *output);
+ 
+ static inline void
+ convert_size_by_transform_scale(int32_t *width_out, int32_t *height_out,

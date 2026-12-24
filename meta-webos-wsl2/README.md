@@ -8,8 +8,10 @@ Every change uses the `wsl2` override, so other machines are not affected.
 
 | Recipe | Change |
 |---|---|
-| auto-luna-surface-manager | The compositor runs as a window on the WSLg desktop (`wayland-egl` platform). Its own socket keeps the webOS name `wayland-0`; `WAYLAND_DISPLAY` points at the WSLg socket. |
-| qtwayland | Keeps the stock Qt Wayland client plugins in `/usr/lib/plugins-wsl2` for the compositor only (meta-webos deletes them, as the webOS plugin uses the same keys) and adds xdg-shell, which WSLg needs. |
+| weston | Adds the Wayland backend, so that the compositor runs as a window on the WSLg desktop, and the `--fit-window` option: webOS keeps its 1920x1080 screen, scaled to the window. F11 switches to fullscreen. |
+| weston-webos-shell | `/etc/surface-manager.d/weston.env` selects the Wayland backend and the WSLg socket. |
+| auto-luna-surface-manager | Only with `WEBOS_SURFACE_MANAGER = "qt"`. The compositor runs as a window on the WSLg desktop (`wayland-egl` platform). Its own socket keeps the webOS name `wayland-0`; `WAYLAND_DISPLAY` points at the WSLg socket. |
+| qtwayland | Only with `WEBOS_SURFACE_MANAGER = "qt"`. Keeps the stock Qt Wayland client plugins in `/usr/lib/plugins-wsl2` for the compositor only (meta-webos deletes them, as the webOS plugin uses the same keys) and adds xdg-shell, which WSLg needs. |
 | webos-initscripts | Services find the Windows GPU libraries in `/usr/lib/wsl/lib`. |
 | connman-conf | connman leaves `eth0` to WSL. |
 
@@ -20,7 +22,7 @@ Add `meta-wsl2` and `meta-webos-wsl2` to `bblayers.conf`, then:
 
     MACHINE=wsl2 bitbake webos-image
 
-The result is `deploy/images/wsl2/webos-image-qemux86-64.rootfs.tar.gz`.
+The result is `deploy/images/wsl2/webos-image-qemux86-64.tar.gz`.
 
 Install on Windows
 ------------------
@@ -43,5 +45,5 @@ distribution running so the webOS window stays open on the Windows desktop.
 By hand:
 
     wsl --update
-    wsl --import webOS C:\WSL\webOS webos-image-qemux86-64.rootfs.tar.gz
+    wsl --import webOS C:\WSL\webOS webos-image-qemux86-64.tar.gz
     wsl -d webOS
