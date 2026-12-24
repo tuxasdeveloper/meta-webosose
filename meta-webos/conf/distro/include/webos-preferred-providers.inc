@@ -118,9 +118,9 @@ PREFERRED_PROVIDER_virtual/webappmanager-webos ?= "wam${WEBRUNTIME_TOOLCHAIN}"
 
 VIRTUAL-RUNTIME_ntp = "ntp sntp"
 
-# The compositor: "qt" for luna-surfacemanager, or "weston" for Weston with the
-# webOS shell, which needs no Qt.
-WEBOS_SURFACE_MANAGER ??= "qt"
+# The compositor: "weston" for Weston with the webOS shell, which needs no Qt, or
+# "qt" for luna-surfacemanager.
+WEBOS_SURFACE_MANAGER ??= "weston"
 
 # Options: luna-surface-manager, auto-luna-surface-manager, weston-webos-shell
 VIRTUAL-RUNTIME_surface-manager = "${@'weston-webos-shell' if d.getVar('WEBOS_SURFACE_MANAGER') == 'weston' else 'luna-surfacemanager-base'}"
