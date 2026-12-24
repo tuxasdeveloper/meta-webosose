@@ -24,4 +24,5 @@ WEBOS_SYSTEMD_SCRIPT = "camera-registry.sh"
 FILES:${PN}-dev += "${libdir}/camera/lib*${SOLIBSDEV}"
 FILES:${PN} += "${libdir}/camera/lib*${SOLIBS}"
 
-SRC_URI += "file://0001-plugin_interface-don-t-redeclare-basename.patch"
+SRC_URI += "file://0001-plugin_interface-don-t-redeclare-basename.patch \
+            file://0002-camera_service-close-the-descriptor-after-getFd.patch"

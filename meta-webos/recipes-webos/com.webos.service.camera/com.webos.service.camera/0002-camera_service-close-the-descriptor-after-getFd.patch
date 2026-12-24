@@ -1,0 +1,31 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] camera_service: close the descriptor after getFd()
+
+LunaClient::callSync() hands out a duplicate of the descriptor from the
+HAL, and LSPayloadAttachFd() does not take ownership of it. getFd() never
+closed it, so every client that opened a camera cost the service two
+descriptors, one for the buffer and one for the signal. After about 250
+opens getFd() answered with descriptor -1 and the service crashed.
+
+Upstream-Status: Pending
+---
+--- a/src/services/camera/camera_service.cpp
++++ b/src/services/camera/camera_service.cpp
+@@ -28,6 +28,7 @@
+ #include "json_schema.h"
+ #include "notifier.h"
+ #include "whitelist_checker.h"
++#include <unistd.h>
+ #include <pbnjson.hpp>
+ #include <signal.h>
+ #include <string>
+@@ -954,6 +955,9 @@
+             LS::Payload response_payload(output_reply.c_str());
+             response_payload.attachFd(shmfd); // attach a fd here
+             request.respond(std::move(response_payload));
++            // The payload does not own the descriptor and the bus sends a duplicate.
++            if (shmfd >= 0)
++                ::close(shmfd);
+             return true;
+         }
+     }
