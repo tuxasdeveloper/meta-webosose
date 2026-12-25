@@ -16,14 +16,39 @@
 
 [Unit]
 Description=meta-webos - "%n"
-ConditionPathExists=/tmp/boot-done
 Requires=surface-manager.service
 BindsTo=surface-manager.service
 
+# The compositor came back after boot: webapp-mgr and the keyboard reconnect to
+# it by a restart. That ends the apps that bootd launched at boot (home, which
+# is the screen behind every app, notification and volume), which nothing else
+# launches again, so they are launched here as bootd does.
+#
+# During boot this does nothing (bootd starts everything), but the unit still
+# becomes active. It used to be skipped by a ConditionPathExists=/tmp/boot-done
+# instead, and stayed inactive: any later "systemctl daemon-reload", as a
+# package install runs, made lsm-ready.path start it, which restarted
+# webapp-mgr for no reason and left the system without notifications.
 [Service]
 Type=oneshot
-ExecStart=/bin/systemctl stop webapp-mgr.service
-ExecStart=/bin/systemctl start webapp-mgr.service
-ExecStart=/bin/systemctl stop maliit-server.service
-ExecStart=/bin/systemctl start maliit-server.service
+ExecStart=/bin/sh -c '\
+    [ -e /tmp/boot-done ] || exit 0; \
+    systemctl stop webapp-mgr.service; \
+    systemctl start webapp-mgr.service; \
+    systemctl stop maliit-server.service; \
+    systemctl start maliit-server.service; \
+    for i in $$(seq 30); do \
+        luna-send -w 1000 -n 1 luna://com.webos.service.bus/signal/registerServerStatus \
+            "{\\"serviceName\\":\\"com.webos.service.webappmanager\\"}" 2>/dev/null | grep -q "\\"connected\\":true" && break; \
+        sleep 1; \
+    done; \
+    luna-send -w 5000 -n 1 luna://com.webos.service.applicationmanager/launch \
+        "{\\"id\\":\\"com.webos.app.home\\",\\"noSplash\\":true,\\"keepAlive\\":true,\\"params\\":{\\"displayAffinity\\":0,\\"boot\\":true,\\"launchedHidden\\":false}}" \
+        >/dev/null 2>&1 </dev/null || true; \
+    for app in com.webos.app.notification com.webos.app.volume; do \
+        luna-send -w 5000 -n 1 luna://com.webos.service.applicationmanager/launch \
+            "{\\"id\\":\\"$$app\\",\\"noSplash\\":true,\\"keepAlive\\":true,\\"params\\":{\\"displayAffinity\\":0,\\"boot\\":true,\\"launchedHidden\\":true}}" \
+            >/dev/null 2>&1 </dev/null || true; \
+    done; \
+    exit 0'
 RemainAfterExit=yes
