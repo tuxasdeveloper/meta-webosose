@@ -23,7 +23,7 @@ DEPENDS = " \
 
 PV = "0.1.0+git"
 SRCREV_FORMAT = "shell"
-SRCREV_shell = "d90bf38f06164c9b5bd6b83029c16b67080b2f18"
+SRCREV_shell = "652a76b3203c331c8bea512896e6368540ec1e53"
 # The commit of the tag that luna-surfacemanager.bb builds
 SRCREV_lsm = "b2fef6f73232244f6f13102aa66d2d3f5942835e"
 
