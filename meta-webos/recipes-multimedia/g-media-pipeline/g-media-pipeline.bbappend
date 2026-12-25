@@ -7,6 +7,7 @@ SRC_URI:append = " file://0002-player-always-give-waylandsink-a-render-rectangle
     file://0005-player-convert-video-on-raspberrypi5.patch \
     file://0006-player-change-the-rate-with-a-segment.patch \
     file://0007-player-decode-vp8-and-vp9-on-qemux86.patch \
+    file://0008-player-keep-the-caps-of-a-raw-aac-stream.patch \
 "
 
 # Opus streams decode with opusdec (gst-plugins-base, opus option).

@@ -1,0 +1,28 @@
+player: keep the caps of a raw AAC stream
+
+The buffer player set the caps of a raw AAC stream on the pad of its
+appsrc before the pipeline ran. Such caps are dropped, as for Opus, VP8
+and VP9, so aacparse got frames without headers and no configuration.
+Set them on the appsrc itself.
+
+Upstream-Status: Pending
+
+diff --git a/src/player/BufferPlayer.cpp b/src/player/BufferPlayer.cpp
+index 7ca9a81..69f2f58 100644
+--- a/src/player/BufferPlayer.cpp
++++ b/src/player/BufferPlayer.cpp
+@@ -1701,11 +1701,9 @@ void BufferPlayer::SetDecoderSpecificInfomation() {
+     std::shared_ptr<gmp::dsi::DSIGenerator> sp = factory.getDSIGenerator();
+     GstCaps* caps = sp->GenerateSpecificInfo();
+     if (caps != NULL) {
+-      GstPad *srcPad =
+-          gst_element_get_static_pad(audioSrcInfo_->pSrcElement, "src");
+-      gst_pad_set_caps(srcPad, caps);
+-      gst_pad_use_fixed_caps(srcPad);
+-      gst_object_unref(srcPad);
++      // Set on the source itself, as for Opus below: caps set on its pad
++      // before the pipeline runs are dropped.
++      gst_app_src_set_caps(GST_APP_SRC(audioSrcInfo_->pSrcElement), caps);
+       gst_caps_unref(caps);
+     }
+   }
