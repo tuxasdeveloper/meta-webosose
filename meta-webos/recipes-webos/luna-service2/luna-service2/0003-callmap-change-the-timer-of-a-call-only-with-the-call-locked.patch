@@ -1,0 +1,88 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] callmap: change the timer of a call only with the call locked
+
+A program crashed when one thread cancelled a call while another one was
+in LSCallSetTimeout() for it: both destroyed and released the same timer.
+
+- _CallRemove() changed the timer with only the callmap locked. It locks
+  the call as well now, before the map, like reply handling does.
+- The timer released its reference with _CallRelease(), which also unlocks
+  the call. Destroying a timer so dropped the lock that its caller still
+  needed. It only drops the reference now. A reply to a call with a
+  timeout is therefore handled with the call locked until its callback
+  returns, as it always was for a call without one.
+- A timer that fires while the call is cancelled no longer runs the
+  callback after LSCallCancel() has returned.
+
+Upstream-Status: Pending
+---
+diff --git a/src/libluna-service2/callmap.c b/src/libluna-service2/callmap.c
+index 6fe0301..2aa7160 100644
+--- a/src/libluna-service2/callmap.c
++++ b/src/libluna-service2/callmap.c
+@@ -279,6 +279,8 @@ _service_watch_disable(LSHandle *sh, _Call *call)
+ }
+ 
+ static void ResetCallTimeout(_Call *call);
++static void _CallLock(_Call *call);
++static void _CallUnlock(_Call *call);
+ 
+ /**
+  *******************************************************************************
+@@ -346,6 +348,9 @@ _CallInsert(_CallMap *map, _Call *call, bool single,
+ static void
+ _CallRemove(_CallMap *map, _Call *call)
+ {
++    /* The timer belongs to the lock of the call: LSCallSetTimeout() may set it
++     * on another thread. Always lock the call before the map. */
++    _CallLock(call);
+     _CallMapLock(map);
+ 
+     _Call *orig_call = g_hash_table_lookup(map->tokenMap, (gpointer)call->token);
+@@ -392,6 +397,7 @@ _CallRemove(_CallMap *map, _Call *call)
+     /* <eeh> TODO: what does the else case mean (i.e., orig_call != call) */
+ 
+     _CallMapUnlock(map);
++    _CallUnlock(call);
+ }
+ 
+ static void
+@@ -2070,18 +2076,28 @@ OnCallTimedOut(_Call *call)
+     LSError lserror;
+     LSErrorInit(&lserror);
+ 
++    _CallLock(call);
++    if (g_atomic_int_get(&call->removed))
++    {
++        /* Another thread cancelled the call while the timer fired. */
++        _CallUnlock(call);
++        return FALSE;
++    }
++
++    // Removes the call from the callmap, and its timer with it
+     if (!LSCallCancel(call->sh, call->token, &lserror))
+     {
+         LSErrorFree(&lserror);
+     }
+-    call->timer_source = NULL;
+ 
+     // Send fake message to sender if call timed out
+     _send_timeout_msg(call);
++    _CallUnlock(call);
+ 
+     return FALSE;  /* One-shot timer */
+ }
+ 
++/* Call with the call locked. */
+ static void
+ ResetCallTimeout(_Call *call)
+ {
+@@ -2095,7 +2111,7 @@ ResetCallTimeout(_Call *call)
+     {
+         _CallAddReference(call);
+         call->timer_source = g_timeout_source_new(call->timeout_ms);
+-        g_source_set_callback(call->timer_source, (GSourceFunc) OnCallTimedOut, call, (GDestroyNotify) _CallRelease);
++        g_source_set_callback(call->timer_source, (GSourceFunc) OnCallTimedOut, call, (GDestroyNotify) _CallReleaseUnsafe);
+         (void)g_source_attach(call->timer_source, call->sh->context);
+     }
+     else

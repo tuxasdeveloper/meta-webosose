@@ -1,0 +1,72 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] callmap: don't wait for a call with the map locked
+
+_CallAcquireEx() took the lock of the call while it held the lock of the
+callmap. Handling a reply takes them the other way round: it holds the
+call and then LSCallCancel() locks the map. When one thread called
+LSCallSetTimeout() while the main loop handled the reply to that call,
+both waited for each other and the service hung for good.
+com.webos.service.camera2 calls its HAL like that.
+
+Lock the call after the map is unlocked. The reference keeps it alive, and
+the new flag tells when it was cancelled or answered in between, so that
+no timeout is set for it and its callback does not run.
+
+Upstream-Status: Pending
+---
+diff --git a/src/libluna-service2/callmap.c b/src/libluna-service2/callmap.c
+index b68ae18..6fe0301 100644
+--- a/src/libluna-service2/callmap.c
++++ b/src/libluna-service2/callmap.c
+@@ -157,6 +157,7 @@ enum {
+ typedef struct _Call {
+ 
+     int           ref;
++    int           removed;     //< set when the call leaves the callmap (atomic)
+     char         *serviceName;
+ #ifdef HAS_LTTNG
+     char         *methodName;
+@@ -384,6 +385,7 @@ _CallRemove(_CallMap *map, _Call *call)
+                 g_hash_table_remove(table, key);
+             }
+         }
++        g_atomic_int_set(&call->removed, 1);
+         g_hash_table_remove(map->tokenMap, (gpointer)call->token);
+     }
+ 
+@@ -411,6 +413,8 @@ _CallUnlock(_Call *call)
+     pthread_mutex_unlock(&call->lock);
+ }
+ 
++static void _CallReleaseUnsafe(_Call *call);
++
+ static _Call*
+ _CallAcquireEx(_CallMap *map, LSMessageToken token, bool lock)
+ {
+@@ -425,12 +429,24 @@ _CallAcquireEx(_CallMap *map, LSMessageToken token, bool lock)
+     if (call)
+     {
+         _CallAddReference(call);
+-        if (lock)
+-            _CallLock(call);
+     }
+ 
+     _CallMapUnlock(map);
+ 
++    /* Reply handling holds the lock of the call while it takes the lock of the
++     * map (LSCallCancel), so never wait for a call with the map locked. */
++    if (call && lock)
++    {
++        _CallLock(call);
++        if (g_atomic_int_get(&call->removed))
++        {
++            /* It was cancelled or answered in the meantime. */
++            _CallUnlock(call);
++            _CallReleaseUnsafe(call);
++            return NULL;
++        }
++    }
++
+     return call;
+ }
+ 
