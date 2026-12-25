@@ -10,6 +10,8 @@ WEBOS_REPO_NAME = "com.webos.service.camera"
 
 S = "${UNPACKDIR}/${BP}/src/libs"
 
-PR = "${INC_PR}.3"
+PR = "${INC_PR}.4"
 
 DEPENDS = "glib-2.0 luna-service2 pmloglib nlohmann-json"
+
+SRC_URI += "file://0001-camera_shared_memory-keep-the-size-of-an-opened-buffer.patch"

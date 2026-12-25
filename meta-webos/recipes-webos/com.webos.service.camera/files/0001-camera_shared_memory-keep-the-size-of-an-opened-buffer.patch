@@ -1,0 +1,20 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] camera_shared_memory: keep the size of an opened buffer
+
+initShmem() stored the size in a local variable that hides the member, so
+close() called munmap() with size 0, which fails. Every program that
+opened a camera kept each buffer mapped, 4.8 MB for 640x480.
+
+Upstream-Status: Pending
+---
+--- a/camera_shared_memory/camera_shared_memory_impl.cpp
++++ b/camera_shared_memory/camera_shared_memory_impl.cpp
+@@ -161,7 +161,7 @@
+         PLOGE("Failed to get size of shared memory");
+         return false;
+     }
+-    size_t shmSize_ = sb.st_size;
++    shmSize_ = sb.st_size;
+     PLOGI("shm size %zu", shmSize_);
+ 
+     shmAddr_ = (ShmHeader *)mmap(0, shmSize_, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
