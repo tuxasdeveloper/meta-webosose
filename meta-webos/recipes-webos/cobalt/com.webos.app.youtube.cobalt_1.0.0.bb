@@ -7,6 +7,11 @@ inherit webos_filesystem_paths
 COMPATIBLE_MACHINE = "^(qemux86-64|raspberrypi5)$"
 
 require cobalt-webos.inc
+# YouTube's own icon, as Google serves it. It is a trademark of Google, so it is
+# downloaded when building and not kept in this layer or in cobalt-webos.
+YOUTUBE_ICON_URI ?= "https://www.gstatic.com/youtube/img/branding/favicon/favicon_192x192.png"
+SRC_URI += "${YOUTUBE_ICON_URI};downloadfilename=youtube-icon-192.png;name=icon"
+SRC_URI[icon.sha256sum] = "b490a530aa7fe473868ca661fec89a10e2a8a763deff8f845e603b6ce8c0e8ba"
 S = "${COBALT_WEBOS_DIR}"
 
 YOUTUBE_COBALT_APP_DIR = "${webos_applicationsdir}/${BPN}"
@@ -18,7 +23,7 @@ do_compile[noexec] = "1"
 do_install() {
     install -d ${D}${YOUTUBE_COBALT_APP_DIR}
     install -m 0644 ${S}/app/youtube-cobalt-appinfo.json ${D}${YOUTUBE_COBALT_APP_DIR}/appinfo.json
-    install -m 0644 ${S}/app/youtube-cobalt-icon.png ${D}${YOUTUBE_COBALT_APP_DIR}/icon.png
+    install -m 0644 ${UNPACKDIR}/youtube-icon-192.png ${D}${YOUTUBE_COBALT_APP_DIR}/icon.png
     sed -e 's|@COBALT_LOADER@|${COBALT_LOADER}|g' \
         -e 's|@APP_ID@|${BPN}|g' \
         -e 's|@PROFILE_ROOT@|${webos_persistentstoragedir}|g' \

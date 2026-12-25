@@ -3,6 +3,10 @@
 This repository is a collection of layers used to build webOS OSE (Open Source Edition).
 For more information please see the respective READMEs in the layer subdirectories
 
+# YouTube TV
+
+The image for `raspberrypi5` and `qemux86-64` includes YouTube TV. See [meta-webos/recipes-webos/cobalt](meta-webos/recipes-webos/cobalt/README.md) for screenshots, the build and its options.
+
 # Copyright and License Information
 
 Different components of meta-webosose are under different licenses (a mix

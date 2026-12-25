@@ -35,12 +35,9 @@ COBALT_DEVICE_MODEL ?= ""
 COBALT_DEVICE_MODEL_YEAR ?= ""
 COBALT_DEVICE_INTEGRATOR ?= ""
 
-# Supply the synchronized source bundle from scripts/prepare-cobalt-source.sh of cobalt-webos.
-# Keeping network access out of do_configure also makes offline rebuilds possible.
-COBALT_SOURCE_URI ?= ""
-COBALT_SOURCE_SHA256 ?= ""
-SRC_URI = "${COBALT_SOURCE_URI} "
+SRC_URI = "${COBALT_SOURCE_URI}"
 SRC_URI[sha256sum] = "${COBALT_SOURCE_SHA256}"
+require cobalt-source.inc
 require cobalt-webos.inc
 S = "${UNPACKDIR}/src"
 B = "${S}/out/webos"
@@ -52,10 +49,10 @@ python do_fetch:prepend() {
     import re
     uri = d.getVar("COBALT_SOURCE_URI")
     digest = d.getVar("COBALT_SOURCE_SHA256")
-    if not uri or not re.fullmatch("[0-9a-f]{64}", digest):
-        bb.fatal("Run scripts/prepare-cobalt-source.sh of cobalt-webos and configure COBALT_SOURCE_URI and COBALT_SOURCE_SHA256")
+    if uri and not re.fullmatch("[0-9a-f]{64}", digest):
+        bb.fatal("COBALT_SOURCE_URI needs COBALT_SOURCE_SHA256")
     # Local file fetches are exempt from the usual remote fetcher hash check.
-    if uri.startswith("file://"):
+    if uri and uri.startswith("file://"):
         with open(bb.fetch2.localpath(uri, d), "rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
                 bb.fatal("Cobalt source bundle checksum mismatch")

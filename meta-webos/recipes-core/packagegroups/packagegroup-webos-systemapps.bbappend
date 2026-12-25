@@ -1,5 +1,6 @@
-# Cobalt's QA core is an opt-in for local development on supported machines.
-WEBOS_YOUTUBE_COBALT ?= "0"
+# YouTube TV is in the image of the supported machines. To leave it out, set
+# WEBOS_YOUTUBE_COBALT = "0".
+WEBOS_YOUTUBE_COBALT ?= "1"
 WEBOS_YOUTUBE_COBALT_APP = ""
 WEBOS_YOUTUBE_COBALT_APP:qemux86-64 = "com.webos.app.youtube.cobalt"
 WEBOS_YOUTUBE_COBALT_APP:raspberrypi5 = "com.webos.app.youtube.cobalt"

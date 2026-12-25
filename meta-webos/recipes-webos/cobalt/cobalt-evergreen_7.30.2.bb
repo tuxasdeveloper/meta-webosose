@@ -1,7 +1,8 @@
 SUMMARY = "Cobalt Evergreen QA core and resources for Starboard 18"
 HOMEPAGE = "https://github.com/youtube/cobalt/releases/tag/27.lts.30"
-# The binary bundle contains no license inventory. Keep it in development images
-# pending redistribution review.
+# The binary bundle contains no license inventory, and it is the QA build of the
+# core. Images that include it are for development. Review its redistribution
+# terms before shipping one.
 LICENSE = "CLOSED"
 
 COMPATIBLE_MACHINE = "^(qemux86-64|raspberrypi5)$"
