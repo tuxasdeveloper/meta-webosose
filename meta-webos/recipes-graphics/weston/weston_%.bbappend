@@ -7,3 +7,7 @@ EXTRA_OEMESON += "-Dtools=debug"
 # surface-manager-daemon.service starts Weston directly as root.
 REQUIRED_DISTRO_FEATURES:remove = "pam"
 RRECOMMENDS:${PN}:remove = "weston-init liberation-fonts"
+
+# Small steps of high-resolution wheels, for smooth scrolling
+FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
+SRC_URI += "file://0001-libinput-forward-the-small-steps-of-high-resolution-w.patch"

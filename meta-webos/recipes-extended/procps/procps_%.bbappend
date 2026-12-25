@@ -46,7 +46,7 @@ do_install:append:hardware() {
         if ${@oe.utils.conditional('DISTRO', 'webos', 'true', 'false', d)} ; then
             echo "" >> ${D}${sysconfdir}/sysctl.conf
             echo "# Generate core dumps" >> ${D}${sysconfdir}/sysctl.conf
-            echo "kernel.core_pattern = |/lib/systemd/systemd-coredump %P %u %g %s %t %c %h %e" >> ${D}${sysconfdir}/sysctl.conf
+            # kernel.core_pattern comes from 50-coredump.conf of systemd, whose arguments have to match its version
             echo "fs.suid_dumpable = 1" >> ${D}${sysconfdir}/sysctl.conf
         fi
     fi

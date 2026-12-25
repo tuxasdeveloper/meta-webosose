@@ -1,0 +1,136 @@
+From: Tux Developer <tuxasdeveloper@gmail.com>
+Subject: [PATCH] libinput: forward the small steps of high-resolution wheels
+
+libinput reports a wheel through LIBINPUT_EVENT_POINTER_AXIS in whole clicks
+only. Wheels that turn finer (REL_WHEEL_HI_RES) report each step through
+LIBINPUT_EVENT_POINTER_SCROLL_WHEEL, which Weston logged as an unknown event.
+
+Take the wheel from there with libinput 1.19 or newer. The axis value stays 10
+for a click; the discrete event goes with the step that completes a click. A
+plain wheel gives the same events as before.
+
+Upstream-Status: Pending
+
+Signed-off-by: Tux Developer <tuxasdeveloper@gmail.com>
+---
+--- a/meson.build
++++ b/meson.build
+@@ -158,6 +158,9 @@
+ dep_pixman = dependency('pixman-1', version: '>= 0.25.2')
+ dep_xkbcommon = dependency('xkbcommon', version: '>= 0.5.0')
+ dep_libinput = dependency('libinput', version: '>= 1.2.0')
++if dep_libinput.version().version_compare('>= 1.19.0')
++	config_h.set('HAVE_LIBINPUT_SCROLL_WHEEL', '1')
++endif
+ if dep_xkbcommon.version().version_compare('>= 1.8.0')
+ 	if dep_libinput.version().version_compare('>= 1.26.0')
+ 		config_h.set('HAVE_COMPOSE_AND_KANA', '1')
+--- a/libweston/libinput-device.h
++++ b/libweston/libinput-device.h
+@@ -54,6 +54,8 @@
+ 	char *output_name;
+ 	int fd;
+ 	bool override_wl_calibration;
++	/* Wheel movement short of a click, in 120ths of one. */
++	int32_t wheel_rest[2];
+ 	struct weston_log_pacer unknown_scroll_pacer;
+ };
+ 
+--- a/libweston/libinput-device.c
++++ b/libweston/libinput-device.c
+@@ -282,6 +282,10 @@
+ 	source = libinput_event_pointer_get_axis_source(pointer_event);
+ 	switch (source) {
+ 	case LIBINPUT_POINTER_AXIS_SOURCE_WHEEL:
++#ifdef HAVE_LIBINPUT_SCROLL_WHEEL
++		/* comes as LIBINPUT_EVENT_POINTER_SCROLL_WHEEL as well */
++		return false;
++#endif
+ 		wl_axis_source = WL_POINTER_AXIS_SOURCE_WHEEL;
+ 		break;
+ 	case LIBINPUT_POINTER_AXIS_SOURCE_FINGER:
+@@ -330,6 +334,66 @@
+ 	return true;
+ }
+ 
++#ifdef HAVE_LIBINPUT_SCROLL_WHEEL
++/* A wheel that turns finer than its clicks reports each small step here, in
++ * 120ths of a click. LIBINPUT_EVENT_POINTER_AXIS has whole clicks only. The
++ * axis value is 10 for a click, as in normalize_scroll(); the discrete event
++ * goes with the step that completes a click.
++ */
++static void
++handle_wheel_axis(struct libinput_device *libinput_device,
++		  struct libinput_event_pointer *pointer_event,
++		  const struct timespec *time,
++		  enum libinput_pointer_axis axis)
++{
++	struct evdev_device *device =
++		libinput_device_get_user_data(libinput_device);
++	const bool vertical = axis == LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL;
++	int32_t *rest = &device->wheel_rest[vertical ? 0 : 1];
++	struct weston_pointer_axis_event weston_event = { 0 };
++	double v120;
++
++	if (!libinput_event_pointer_has_axis(pointer_event, axis))
++		return;
++
++	v120 = libinput_event_pointer_get_scroll_value_v120(pointer_event,
++							    axis);
++	if (v120 == 0.0)
++		return;
++
++	*rest += (int32_t)v120;
++	weston_event.axis = vertical ? WL_POINTER_AXIS_VERTICAL_SCROLL :
++				       WL_POINTER_AXIS_HORIZONTAL_SCROLL;
++	weston_event.value = v120 / 12.0;
++	weston_event.discrete = *rest / 120;
++	weston_event.has_discrete = (weston_event.discrete != 0);
++	*rest %= 120;
++
++	notify_axis(device->seat, time, &weston_event);
++}
++
++static bool
++handle_pointer_scroll_wheel(struct libinput_device *libinput_device,
++			    struct libinput_event_pointer *pointer_event)
++{
++	struct evdev_device *device =
++		libinput_device_get_user_data(libinput_device);
++	struct timespec time;
++
++	ensure_pointer_capability(libinput_device);
++
++	timespec_from_usec(&time,
++			   libinput_event_pointer_get_time_usec(pointer_event));
++	notify_axis_source(device->seat, WL_POINTER_AXIS_SOURCE_WHEEL);
++	handle_wheel_axis(libinput_device, pointer_event, &time,
++			  LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL);
++	handle_wheel_axis(libinput_device, pointer_event, &time,
++			  LIBINPUT_POINTER_AXIS_SCROLL_HORIZONTAL);
++
++	return true;
++}
++#endif
++
+ static struct weston_output *
+ touch_get_output(struct weston_touch_device *device)
+ {
+@@ -801,6 +865,17 @@
+ 				 libinput_device,
+ 				 libinput_event_get_pointer_event(event));
+ 		break;
++#ifdef HAVE_LIBINPUT_SCROLL_WHEEL
++	case LIBINPUT_EVENT_POINTER_SCROLL_WHEEL:
++		need_frame = handle_pointer_scroll_wheel(
++				 libinput_device,
++				 libinput_event_get_pointer_event(event));
++		break;
++	case LIBINPUT_EVENT_POINTER_SCROLL_FINGER:
++	case LIBINPUT_EVENT_POINTER_SCROLL_CONTINUOUS:
++		/* the same came as LIBINPUT_EVENT_POINTER_AXIS */
++		break;
++#endif
+ 	case LIBINPUT_EVENT_TOUCH_DOWN:
+ 		handle_touch_down(libinput_device,
+ 				  libinput_event_get_touch_event(event));

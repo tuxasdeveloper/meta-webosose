@@ -29,6 +29,10 @@ ExecStartPre=/bin/chmod 0770 ${XDG_RUNTIME_DIR}
 ExecStartPre=/bin/chown nobody:compositor ${XDG_RUNTIME_DIR}
 ExecStartPre=-/bin/ln -s ${XDG_RUNTIME_DIR} /var/run/xdg
 ExecStart=/usr/bin/surface-manager-weston.sh
+# A start after a crash: surface-manager.service stays active then, and so does
+# lsm-ready.service, which starts home and the other apps of the system again.
+# Nothing happens at boot, where lsm-ready.service has not run yet.
+ExecStartPost=-/bin/systemctl --no-block try-restart lsm-ready.service
 ExecStop=/usr/bin/rm -f /tmp/lsm-ready
 TimeoutStopSec=5
 Restart=on-failure
